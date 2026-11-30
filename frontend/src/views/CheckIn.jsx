@@ -14,7 +14,7 @@ import QrCanvas from '../components/QrCanvas.jsx'
 import CameraScan from '../components/CameraScan.jsx'
 import { Button, TextField, MenuButton } from '../components/ui.jsx'
 import { confirmSheet } from '../sheets.jsx'
-import { CLUB_ELITE, gymAppUrl, gymAppDestination } from '../lib/gym-app.js'
+import { MY_CLUB, currentGymAppCard, gymAppUrl, gymAppDestination } from '../lib/gym-app.js'
 
 // Move the card at `from` to sit at index `to`, returning a new array (the input is left alone).
 // Backs the on-card ◀ ▶ reorder buttons. Out-of-range or no-op moves return an unchanged copy
@@ -121,7 +121,7 @@ export default function CheckIn() {
 
       <div className="ci-rail" ref={railRef} onScroll={onScroll}>
         {cards.map((card, i) => (
-          <CardFace key={card.id} card={card} index={i} count={cards.length} />
+          <CardFace key={card.id} card={currentGymAppCard(card)} index={i} count={cards.length} />
         ))}
         <button className="ci-add" onClick={openAddCard}>
           <Icon name="plus" />
@@ -205,7 +205,7 @@ function CardFace({ card, index, count }) {
           <p>{t('Get the current check-in code in your gym app.')}</p>
           {appUrl && (
             <a className="btn primary" href={appUrl} target={appIntent ? '_self' : '_blank'} rel="noopener noreferrer">
-              {t(card.provider === 'club-elite' && !appIntent ? 'Open app / store' : 'Open gym app')}
+              {t(card.provider === 'myclub' && !appIntent ? 'Open app / store' : 'Open gym app')}
               <Icon name="chevronRight" />
             </a>
           )}
@@ -265,9 +265,9 @@ function CardFace({ card, index, count }) {
 }
 
 function GymAppSheet({ card, close }) {
-  const [label, setLabel] = useState(card?.label || CLUB_ELITE.label)
-  const [url, setUrl] = useState(card?.url || CLUB_ELITE.url)
-  const [provider, setProvider] = useState(card?.provider || 'club-elite')
+  const [label, setLabel] = useState(card?.label || MY_CLUB.label)
+  const [url, setUrl] = useState(card?.url || MY_CLUB.url)
+  const [provider, setProvider] = useState(card?.provider || 'myclub')
   const [error, setError] = useState('')
   const save = () => {
     const safe = gymAppUrl(url)
@@ -295,12 +295,12 @@ function GymAppSheet({ card, close }) {
       <Button
         variant="tinted"
         onClick={() => {
-          setProvider('club-elite')
-          setLabel(CLUB_ELITE.label)
-          setUrl(CLUB_ELITE.url)
+          setProvider('myclub')
+          setLabel(MY_CLUB.label)
+          setUrl(MY_CLUB.url)
         }}
       >
-        Club Elite + / Club Fitness
+        MyClub+ / Club Fitness
       </Button>
       <label>{t('Label')}</label>
       <TextField value={label} onChange={(e) => setLabel(e.target.value)} />

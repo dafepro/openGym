@@ -1,19 +1,27 @@
-export const CLUB_ELITE = {
-  label: 'Club Elite +',
-  url: 'https://www.clubfitness.us/app/',
-  android: 'https://play.google.com/store/apps/details?id=com.trainerize.clubfitness',
-  ios: 'https://apps.apple.com/us/app/club-elite/id1604620814',
+const androidPackage = 'com.daxko.club.automation.clubbrands'
+export const MY_CLUB = {
+  label: 'MyClub+',
+  url: `https://play.google.com/store/apps/details?id=${androidPackage}`,
+  ios: 'https://apps.apple.com/us/app/myclub/id6790865566'
 }
-// Verified against Club Elite 8.18.4's BROWSABLE handler and a real Chrome tap.
-// Scope Trainerize's shared scheme to this app; missing installs go to its official store.
-const clubEliteIntent = `intent://widget.dash.open#Intent;scheme=trainerize;package=com.trainerize.clubfitness;S.browser_fallback_url=${encodeURIComponent(CLUB_ELITE.android)};end`
+const myClubIntent = `intent://#Intent;scheme=com.clubautomation.cahybrid;package=${androidPackage};S.browser_fallback_url=${encodeURIComponent(MY_CLUB.url)};end`
+
+// Old backups and existing cards keep their ID, position and user-chosen label.
+export function currentGymAppCard(card) {
+  if (card?.kind !== 'app' || card.provider !== 'club-elite') return card
+  const oldDefault = ['Club Elite +', 'Club Elite+'].includes(card.label)
+  return { ...card, provider: 'myclub', url: MY_CLUB.url, label: oldDefault ? MY_CLUB.label : card.label }
+}
 export function gymAppUrl(value) {
   try {
     const u = new URL(value)
     return u.protocol === 'https:' && !u.username && !u.password ? u.href : null
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 export function gymAppDestination(card, agent = navigator.userAgent) {
-  if (card.provider === 'club-elite') return /android/i.test(agent) ? clubEliteIntent : /iphone|ipad|ipod/i.test(agent) ? CLUB_ELITE.ios : CLUB_ELITE.url
+  if (currentGymAppCard(card).provider === 'myclub')
+    return /android/i.test(agent) ? myClubIntent : /iphone|ipad|ipod/i.test(agent) ? MY_CLUB.ios : MY_CLUB.url
   return gymAppUrl(card.url)
 }
