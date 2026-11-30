@@ -29,6 +29,7 @@ beforeEach(() => {
   useStore.setState({ S: clone(DEF), user: null, ready: false })
 })
 afterEach(() => {
+  useStore.getState().setUser(null)
   vi.useRealTimers()
   localStorage.clear()
   useStore.setState({ S: clone(DEF), user: null, ready: false })
