@@ -151,7 +151,7 @@ import { csvExportSheet } from '../components/CsvExportSheet.jsx'
 import GymReminderPage, { GymEditPage, GymFindPage } from './GymReminder.jsx'
 import { readGymConfig } from '../lib/gym-reminder.js'
 import { THEMES, shownThemes, inSeason, seasonChoice, activeSeason } from '../lib/seasonal.js'
-import { adventOf, adventOpenable } from '../lib/advent.js'
+import { adventOf, adventVisible } from '../lib/advent.js'
 import { openSeasonal } from '../components/Seasonal.jsx'
 import { useNfcSupported, nfcStickerSheet } from '../components/Nfc.jsx'
 import { dailyModeOf, settleAll } from '../lib/weigh-ins.js'
@@ -689,6 +689,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     offline,
     android,
     ios: MOBILE && ios,
+    adventVisible: adventVisible(S),
     appIcons: MOBILE && !!platformNow(),
     demo: DEMO,
     wakeOK,
@@ -2489,7 +2490,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           )
         })}
         {/* Christmas: the advent calendar, for all of December (lib/advent.js), from the theme's chunk. */}
-        {activeSeason(S) === 'christmas' && adventOpenable() && (
+        {ctx.adventVisible && (
           <Section>
             <Row
               icon="tree"
