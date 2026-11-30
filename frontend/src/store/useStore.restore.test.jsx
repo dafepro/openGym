@@ -19,10 +19,12 @@ const httpError = status => Object.assign(new Error('HTTP ' + status), { status 
 beforeEach(() => {
   localStorage.clear()
   api.mockReset()
+  toast.mockClear()
   useStore.setState({ S: clone(DEF), user: null, ready: false })
 })
 
 afterEach(() => {
+  useStore.getState().setUser(null)
   localStorage.clear()
   useStore.setState({ S: clone(DEF), user: null, ready: false })
 })
@@ -403,6 +405,10 @@ describe('a save this device refuses', () => {
     try {
       useStore.getState().update(s => { s.restSec = 150 }, false)
       await vi.waitFor(() => expect(toast).toHaveBeenCalledTimes(2))
-    } finally { undo2() }
+    } finally {
+      undo2()
+      // Let the store observe a successful local write after the simulated disk fills up.
+      useStore.getState().update(s => { s.restSec = 90 }, false)
+    }
   })
 })
