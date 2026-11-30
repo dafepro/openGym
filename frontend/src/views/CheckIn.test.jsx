@@ -791,7 +791,7 @@ describe('dynamic gym app shortcuts', () => {
       mount()
       const link = host.querySelector('.ci-app a')
       expect(link.getAttribute('href')).toContain(
-        'intent://widget.dash.open#Intent;scheme=trainerize;package=com.trainerize.clubfitness;'
+        'intent://#Intent;scheme=com.clubautomation.cahybrid;package=com.daxko.club.automation.clubbrands;'
       )
       expect(link.target).toBe('_self')
       expect(link.textContent).toContain('Open gym app')
@@ -815,7 +815,8 @@ describe('dynamic gym app shortcuts', () => {
     }
     mount()
     const link = host.querySelector('.ci-app a')
-    expect(link.href).toBe('https://www.clubfitness.us/app/')
+    expect(link.href).toBe('https://play.google.com/store/apps/details?id=com.daxko.club.automation.clubbrands')
+    expect(host.querySelector('.ci-label').textContent).toBe('MyClub+')
     expect(link.rel).toContain('noopener')
     expect(host.querySelector('[data-qr]')).toBeNull()
     expect(host.textContent).toContain('Get the current check-in code in your gym app.')
@@ -827,7 +828,7 @@ describe('dynamic gym app shortcuts', () => {
     await openSheet()
     await tap(sheetBtn('Save'))
     expect(mocks.S.gymCards[0]).toEqual(card('a'))
-    expect(mocks.S.gymCards[1]).toMatchObject({ kind: 'app', provider: 'club-elite' })
+    expect(mocks.S.gymCards[1]).toMatchObject({ kind: 'app', provider: 'myclub', label: 'MyClub+' })
     expect(mocks.S.gymCards[1]).not.toHaveProperty('value')
   })
 })
