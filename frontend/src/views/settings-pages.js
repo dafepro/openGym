@@ -1145,6 +1145,14 @@ export const SEARCH = [
   },
   {
     page: 'themes',
+    title: 'Advent calendar',
+    icon: 'tree',
+    tint: 'var(--green)',
+    kw: 'christmas december doors',
+    when: (ctx) => ctx.adventVisible
+  },
+  {
+    page: 'themes',
     title: 'Festive colors',
     icon: 'palette',
     tint: 'var(--purple)',

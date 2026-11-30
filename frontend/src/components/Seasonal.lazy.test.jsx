@@ -12,18 +12,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const st = vi.hoisted(() => ({ S: {}, loaded: 0, xmas: 0, tour: false }))
 vi.mock('../store/useStore.js', () => ({ useStore: Object.assign(sel => sel({ S: st.S }), { getState: () => ({ S: st.S }) }) }))
 vi.mock('../lib/tour.js', () => ({ useTourRunning: () => st.tour }))
-vi.mock('../seasonal/halloween.jsx', () => {
-  st.loaded++
-  return { Layer: () => <i className="layer" />, Deco: ({ spot }) => <i className={'deco-' + spot} /> }
-})
-vi.mock('../seasonal/christmas.jsx', () => {
-  st.xmas++
-  return {
-    Layer: ({ hidden, workout }) => <i className={'xlayer' + (hidden ? ' hidden' : '') + (workout ? ' workout' : '')} />,
-    Deco: ({ spot }) => <i className={'xdeco-' + spot} />,
-    open: what => { st.opened = what; return true },
-  }
-})
 
 const SRC = join(__dirname, '..')
 const files = (dir, out = []) => {
@@ -54,6 +42,21 @@ describe('no theme code in the main bundle', () => {
 describe('fetched only while a theme shows', () => {
   let host, root
   beforeEach(() => {
+    // Each test observes a cold theme import, even when the enabled cases ran first.
+    vi.resetModules()
+    st.loaded = st.xmas = 0
+    vi.doMock('../seasonal/halloween.jsx', () => {
+      st.loaded++
+      return { Layer: () => <i className="layer" />, Deco: ({ spot }) => <i className={'deco-' + spot} /> }
+    })
+    vi.doMock('../seasonal/christmas.jsx', () => {
+      st.xmas++
+      return {
+        Layer: ({ hidden, workout }) => <i className={'xlayer' + (hidden ? ' hidden' : '') + (workout ? ' workout' : '')} />,
+        Deco: ({ spot }) => <i className={'xdeco-' + spot} />,
+        open: what => { st.opened = what; return true },
+      }
+    })
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 9, 25, 12))
     host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   })
