@@ -2,6 +2,7 @@ import { brandCopy } from '../lib/brand.js'
 // @vitest-environment happy-dom
 // Settings v1.3.11: the root, the pages, the search and the rest wheels. Every row the search
 // knows has to be a row on its page, and every page and row title has a word in each pack.
+import { adventVisible } from '../lib/advent.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -273,6 +274,7 @@ describe('the search lands on a row', () => {
     'phone paired with a server': () => { mocks.MOBILE = true; mocks.user = { id: 'u1', name: 'Dana' }; mocks.sync = { status: 'ok', server: 'https://gym.example' } },
   }
   const ctxNow = () => ({
+    adventVisible: adventVisible(mocks.S),
     ...guestWeb, user: mocks.user, mobile: mocks.MOBILE, pushOK: !mocks.MOBILE && mocks.push,
     reminderOn: !!mocks.S.reminder?.on, nudge: !!mocks.S.reminder?.nudge, autoBackup: !!mocks.S.autoBackup,
     synced: !!mocks.sync, installTip: !mocks.MOBILE, hasMedia: false, wakeOK: true,

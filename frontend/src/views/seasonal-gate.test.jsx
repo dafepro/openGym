@@ -11,7 +11,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { searchSettings } from './settings-pages.js'
 import { activeSeason, seasonAccent, seasonInWorkout, shownThemes, themeOn } from '../lib/seasonal.js'
-import { inAdvent, adventOpenable, openDoor } from '../lib/advent.js'
+import { inAdvent, adventOpenable, adventVisible, openDoor } from '../lib/advent.js'
 import { offeredIcons } from '../lib/app-icon-variants.js'
 import { pickerChoices } from '../lib/streak-icons.js'
 
@@ -132,11 +132,15 @@ describe('1 December 2026, one minute past midnight', () => {
     mount('themes')
     expect(host.textContent).toContain('Christmas')
     expect(host.textContent).toContain('Advent calendar')
+    const calendarHit = () => searchSettings('Advent calendar', { ...guestWeb, adventVisible: adventVisible(mocks.S) }, s => s)
+      .some(hit => hit.page === 'themes' && hit.title === 'Advent calendar')
+    expect(calendarHit()).toBe(true)
     // in its own weeks it is simply on or off, like any switch
     const sw = host.querySelector('[aria-label="Christmas"]')
     expect(sw).not.toBeNull()
     act(() => sw.click())
     expect(mocks.S.seasonal.christmas).toBe('off')
+    expect(calendarHit()).toBe(false)
     expect(activeSeason(mocks.S)).toBe(null)
     act(() => root.unmount()); root = createRoot(host); mount('themes')
     act(() => host.querySelector('[aria-label="Christmas"]').click())
