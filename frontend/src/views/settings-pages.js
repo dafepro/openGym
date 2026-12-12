@@ -9,6 +9,7 @@ import { t } from '../lib/i18n.js'
 import { ACCENT_NAMES } from '../lib/format.js'
 import { MODULES } from '../lib/modules.js'
 import { OFFLINE_OFF_MODULES } from '../lib/build-caps.js'
+import { hasMotion } from '../lib/shake.js'
 import { available, shownThemes } from '../lib/seasonal.js'
 
 // `mod`: the module (lib/modules.js) a page belongs to; with it off the page and its rows are gone,
@@ -299,6 +300,15 @@ export const SEARCH = [
   },
   {
     page: 'workout',
+    title: 'Rate warm-ups too',
+    icon: 'sunrise',
+    tint: 'var(--orange)',
+    mod: 'effort',
+    kw: 'warm-up warmup effort rir rpe rate unrated skip',
+    when: (c) => c.effortScale
+  },
+  {
+    page: 'workout',
     title: 'Shown under each exercise',
     icon: 'history',
     tint: 'var(--blue)',
@@ -339,6 +349,14 @@ export const SEARCH = [
     icon: 'plus',
     tint: 'var(--green)',
     kw: 'new exercise default sets reps weight start added 3x10 2x8'
+  },
+  {
+    page: 'workout',
+    title: 'Your warm-up ramp',
+    icon: 'sunrise',
+    tint: 'var(--orange)',
+    mod: 'plates',
+    kw: 'warm-up warmup ramp own default scheme percent my own'
   },
   {
     page: 'workout',
@@ -406,7 +424,7 @@ export const SEARCH = [
     icon: 'moon',
     tint: 'var(--indigo)',
     mod: 'health',
-    kw: 'check in checkin daily form readiness sleep energy soreness sore stress mood lighter deload tired how do you feel'
+    kw: 'check in checkin daily form readiness sleep energy soreness sore stress mood lighter deload tired how do you feel watch wrist'
   },
   {
     page: 'workout',
@@ -620,6 +638,14 @@ export const SEARCH = [
     when: (c) => c.mobile && c.android && c.canVibrate && c.vibrate
   },
   { page: 'alerts', title: 'Flash the screen', icon: 'sun', tint: 'var(--yellow)', kw: 'flash light blink screen' },
+  {
+    page: 'alerts',
+    title: 'Light up the screen at rest end',
+    icon: 'phoneScreen',
+    tint: 'var(--yellow)',
+    kw: 'wake screen lock locked light up display dark pocket battery rest end',
+    when: (c) => c.android
+  },
   {
     page: 'alerts',
     title: 'Spoken cues',
@@ -1073,11 +1099,26 @@ export const SEARCH = [
   { page: 'look', title: 'Body weight', icon: 'scale', tint: 'var(--green)', mod: 'body', kw: 'weight card home' },
   {
     page: 'look',
+    title: 'Customize',
+    icon: 'layout',
+    tint: 'var(--blue)',
+    kw: 'customize customise arrange reorder order hide collapse fold cards tiles home stats layout personalize move'
+  },
+  {
+    page: 'look',
     title: 'Recovery tips',
     icon: 'figureStrength',
     tint: 'var(--green)',
     mod: 'health',
     kw: 'recovery recovering rest muscle fatigue hint tip card home sore'
+  },
+  {
+    page: 'look',
+    title: 'Body weight in my year',
+    icon: 'scale',
+    tint: 'var(--acc)',
+    mod: 'motivation',
+    kw: 'your year wrapped body weight weigh-in leave out undo recap'
   },
   {
     page: 'look',
@@ -1153,6 +1194,14 @@ export const SEARCH = [
   },
   {
     page: 'themes',
+    title: 'Shake for a snow globe',
+    icon: 'snowflake',
+    tint: 'var(--blue)',
+    kw: 'christmas motion sensor snow shake',
+    when: () => available('christmas') && hasMotion()
+  },
+  {
+    page: 'themes',
     title: 'Festive colors',
     icon: 'palette',
     tint: 'var(--purple)',
@@ -1185,8 +1234,20 @@ export const SEARCH = [
     when: (c) => !c.demo
   },
   // Data & backup
-  { page: 'data', title: 'Uplift watch companion', icon: 'watch', tint: 'var(--green)', kw: 'garmin watch companion pair relay' },
-  { page: 'data', title: 'Import from Google Drive', icon: 'cloud', tint: 'var(--blue)', kw: 'import google drive plan backup' },
+  {
+    page: 'data',
+    title: 'Uplift watch companion',
+    icon: 'watch',
+    tint: 'var(--green)',
+    kw: 'garmin watch companion pair relay'
+  },
+  {
+    page: 'data',
+    title: 'Import from Google Drive',
+    icon: 'cloud',
+    tint: 'var(--blue)',
+    kw: 'import google drive plan backup'
+  },
   {
     page: 'data',
     title: 'Google Drive',
@@ -1484,6 +1545,20 @@ export const SEARCH = [
     icon: 'folder',
     tint: 'var(--yellow)',
     kw: 'tutorial guide export import backup restore csv strong hevy sync help how to'
+  },
+  {
+    page: 'about',
+    title: 'What’s new in this version',
+    icon: 'sparkles',
+    tint: 'var(--orange)',
+    kw: 'whats new what is new changelog release notes changes update version features'
+  },
+  {
+    page: 'about',
+    title: 'Report a problem',
+    icon: 'flag',
+    tint: 'var(--red)',
+    kw: 'bug issue report problem crash broken github feedback'
   },
   {
     page: 'about',

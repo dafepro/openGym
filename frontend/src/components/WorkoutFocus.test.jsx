@@ -12,7 +12,7 @@ import { supersetUnits, unitOf } from '../lib/history.js'
 import { nextUnfinishedUnit, supersetFlowStep } from '../lib/supersetFlow.js'
 import { toggleSide } from '../lib/workout-model.js'
 
-vi.mock('../lib/sound.js', () => ({ beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn() }))
+vi.mock('../lib/sound.js', () => ({ beep: vi.fn(), chime: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), prepareAudio: vi.fn(), unlock: vi.fn() }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/', beacon: vi.fn() }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

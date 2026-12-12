@@ -19,7 +19,7 @@ vi.mock('../lib/sound.js', () => ({
   chime: vi.fn(),
   vibrate: vi.fn(),
   alertBuzz: vi.fn(),
-  unlock: vi.fn()
+  prepareAudio: vi.fn(), unlock: vi.fn()
 }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({})), appBase: () => '/' }))
 globalThis.IS_REACT_ACT_ENVIRONMENT = true

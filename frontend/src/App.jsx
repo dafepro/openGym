@@ -7,7 +7,8 @@ import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavig
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
-import { setWeightDecimals } from './lib/format.js'
+import { setWeightDecimals, isoOf } from './lib/format.js'
+import { withWatchForm } from './lib/daily-form.js'
 import { accentValue, applyAccent } from './lib/accent.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
@@ -43,7 +44,7 @@ import { buildSessionEntry } from './lib/session-start.js'
 import { EXIDX } from './lib/exercises.js'
 import { readWatchPrefs, readWatchStatus } from './lib/watch-settings.js'
 import { startWatchRelay } from './lib/watch-relay.js'
-import { startPhoneWorkout } from './lib/phone-workout.js'
+import { startPhoneWorkout, setSessionDeadline } from './lib/phone-workout.js'
 import { stampWorkout } from './lib/sync-merge.js'
 import { logWeighIn } from './lib/bodyweight.js'
 import { startWidgetSync } from './lib/widgets.js'
@@ -51,9 +52,11 @@ import { startWidgetActions } from './lib/widget-logger.js'
 import { startWidgetLinks } from './lib/widget-links.js'
 import { startVoice, todayRoutineIds } from './lib/voice.js'
 import { startLiveActivitySync, requestLiveFinish } from './lib/live-activity.js'
+import { syncPrefs } from './lib/device-prefs-sync.js'
 import CircuitPlayer from './components/CircuitPlayer.jsx'
 import { useCircuit, wireCircuit, restoreCircuit } from './store/useCircuit.js'
 import { useWakeLock, wantsWakeLock } from './lib/wakelock.js'
+import { useQuiet } from './lib/wakelock-quiet.js'
 import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
@@ -195,6 +198,11 @@ function Shell() {
   useEffect(() => {
     setVibrate(S.vibrate !== false)
   }, [S.vibrate])
+  // Display and voice, kept in the profile so every device signed in
+  // shares them (lib/device-prefs-sync.js): a profile from another device is applied here.
+  useEffect(() => {
+    syncPrefs(useStore.getState().S, useStore.getState().update)
+  }, [S.prefs])
   // Android app: "Vibrate when the phone is on silent" sends the end-of-rest buzz through the
   // native side as an alarm (#375). buzzAsAlarm answers false off Android, so iOS buzzes as before.
   useEffect(() => {
@@ -450,10 +458,19 @@ function Shell() {
     return () => window.cancelAnimationFrame(frame)
   }, [loc.pathname, navType])
   // bound to the workout, not to the route — checking Stats mid-session keeps the screen on
-  useWakeLock(wantsWakeLock(S))
+  // ...but not for ever: a workout left quiet for 15 min lets the screen lock (lib/wakelock-quiet.js)
+  const resting = useUI((u) => !!(u.timer && !u.timer.ready && !u.timer.paused) || !!(u.work && !u.work.paused))
+  // a circuit clock counts too: an interval step can run 60 min untouched, and our release is global
+  const circuitOn = useCircuit((c) => !!c.run && !c.run.ended && c.run.paused == null)
+  const quiet = useQuiet(S.active, resting || circuitOn)
+  useWakeLock(wantsWakeLock(S) && !quiet)
   const inWorkout = loc.pathname === '/workout' && !!S.active
   // Navigation remains in the same place throughout a workout; Coach owns its composer.
-  const noTabs = loc.pathname === '/coach' || (inWorkout && !!(S.active.editingWorkoutId || S.active.backfill)) || needsMobileOnboarding || permSteps
+  const noTabs =
+    loc.pathname === '/coach' ||
+    (inWorkout && !!(S.active.editingWorkoutId || S.active.backfill)) ||
+    needsMobileOnboarding ||
+    permSteps
   useEffect(() => {
     if (!inWorkout) useUI.setState({ focusDetailsOpen: false, focusView: 'live', focusPane: null })
   }, [inWorkout])
@@ -539,8 +556,26 @@ function Shell() {
         {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-        {isOn(S, 'coach') && <Route path="/coach" element={<InvitedCoachGate><CoachChat /></InvitedCoachGate>} />}
-        {isOn(S, 'coach') && <Route path="/coach/intake" element={<InvitedCoachGate><CoachIntake /></InvitedCoachGate>} />}
+        {isOn(S, 'coach') && (
+          <Route
+            path="/coach"
+            element={
+              <InvitedCoachGate>
+                <CoachChat />
+              </InvitedCoachGate>
+            }
+          />
+        )}
+        {isOn(S, 'coach') && (
+          <Route
+            path="/coach/intake"
+            element={
+              <InvitedCoachGate>
+                <CoachIntake />
+              </InvitedCoachGate>
+            }
+          />
+        )}
         {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
         {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
         {/* Until boot has asked /api/me, the cached user may be from before an admin grant (or there is
@@ -714,6 +749,14 @@ export default function App() {
         useStore.getState().update((s) => {
           logWeighIn(s, w, at)
         }),
+      // The watch's daily check-in (#1535): stored on its day as the phone's own, unless that day has one.
+      dailyForm: ({ form, at }) => {
+        const d = isoOf(new Date(at))
+        if (withWatchForm(useStore.getState().S.dayForm, d, form))
+          useStore.getState().update((s) => {
+            s.dayForm = withWatchForm(s.dayForm, d, form) || s.dayForm
+          })
+      },
       // The watch removed its copies of deleted workouts from Apple Health: the phone's removal
       // runs again, finds them gone and stops retrying them.
       healthDeleted: () => {
@@ -796,7 +839,8 @@ export default function App() {
       // Keep going here counts as the phone used in the workout: the watches' clocks start again too.
       noteUse: (wid, at) => notePhoneOpen(wid, at),
       readLeft: readGymLeft,
-      onLeft: onGymLeft
+      onLeft: onGymLeft,
+      sessionDeadline: setSessionDeadline
     })
   }, [ready])
   // iPhone app on iOS 26+: the phone's own workout session when no Apple Watch app takes the

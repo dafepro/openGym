@@ -1,9 +1,11 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import SwipeCards from '../components/SwipeCards.jsx'
 import SwipeRow from '../components/SwipeRow.jsx'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { focusFlowEntries } from '../lib/workout-focus.js'
+import { askLayout, shouldAskLayout } from '../components/LayoutPick.jsx'
 import { workoutControls } from '../lib/workout-controls.js'
 import { useUI } from '../store/useUI.js'
 import { autoHoldsFor, forecastHolds, nextAutoHold } from '../lib/auto-holds.js'
@@ -31,6 +33,7 @@ import {
   repStep,
   EFFORT,
   effortOf,
+  warmupEffortOn,
   stepEffort,
   capEffort,
   cascadeWeight,
@@ -80,7 +83,7 @@ import {
   settleSpeed
 } from '../lib/distance.js'
 import { clampIncline, inclineFrom, INCLINE_STEP, clampLevel, levelFrom, cardioCol } from '../lib/incline.js'
-import { beep, vibrate, unlock } from '../lib/sound.js'
+import { beep, vibrate, unlock, prepareAudio } from '../lib/sound.js'
 import { pinState } from '../lib/queue.js'
 import { t, tn, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
@@ -148,6 +151,7 @@ import { afterScrollRestore, scrollRestorePending } from '../components/Modals.j
 import { effortColor } from '../lib/effort.js'
 import Elapsed from '../components/Elapsed.jsx'
 import LiveHeartRate from '../components/LiveHeartRate.jsx'
+import LinkSign, { showLinkSign } from '../components/LinkSign.jsx'
 import LiveCard from '../components/LiveCard.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, Check, NumberField, Segmented } from '../components/ui.jsx'
@@ -218,8 +222,10 @@ import {
   canMoveActiveWorkoutUnit,
   moveActiveWorkoutUnit,
   canMoveActiveWorkoutEntry,
-  moveActiveWorkoutEntry
+  moveActiveWorkoutEntry,
+  moveActiveWorkoutUnitTo
 } from '../lib/active-workout-order.js'
+import { useListReorder } from '../lib/use-list-reorder.js'
 import { nextOpenSet, workoutKeyAction } from '../lib/workout-keys.js'
 import { MUSCLE_NAME } from '../lib/muscles.js'
 import { buildWorkoutAddition } from '../lib/workout-addition.js'
@@ -262,13 +268,62 @@ import { isoDir } from '../lib/bidi.js'
 const HOLD_KEY_GRACE_MS = 1500
 
 /* ---------- start chooser (no active workout) ---------- */
+// The routines not on today, under their folders the way Plan shows them (#1347): two "Leg Day"s
+// in different blocks are told apart, and a folder folds away here as it does on Plan (the same
+// remembered state, lib/routine-folders.js, so the Archive starts folded on both).
+function OtherRoutines({ routines }) {
+  const [openFolders, setOpenFolders] = useState({})
+  const toggle = (f, open) => {
+    setFolderOpen(f, open)
+    setOpenFolders((o) => ({ ...o, [f.toLowerCase()]: open }))
+  }
+  const rows = (list) => (
+    <div className="list">
+      {list.map((r) => (
+        <div key={r.id} className="item" onClick={() => startOrPreview([r.id])}>
+          <span className="lrow-i">
+            <Icon name={glyphOf(r.emoji)} />
+          </span>
+          <div className="grow">
+            <div className="tt">{r.name}</div>
+            <div className="ss">{exCount(r.ex.length)}</div>
+          </div>
+          <span className="tag acc">{t('Start')}</span>
+        </div>
+      ))}
+    </div>
+  )
+  return (
+    <>
+      <h4 className="sec">{t('Other routines')}</h4>
+      {groupRoutines(routines).map((g) => {
+        if (!g.routines.length) return null
+        if (!g.folder) return <Fragment key="loose">{rows(g.routines)}</Fragment>
+        const open = openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder)
+        return (
+          <div key={'f' + g.folder} className="plan-folder-sect" data-folder={g.folder}>
+            <button type="button" className="plan-folder" aria-expanded={open} onClick={() => toggle(g.folder, !open)}>
+              <Icon name="folder" />
+              <span className="grow">{g.folder}</span>
+              <span className="n">{g.routines.length}</span>
+              <Icon name="chevronRight" className="chev" />
+            </button>
+            {open && rows(g.routines)}
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 function StartChooser() {
   const nav = useNavigate()
   const S = useStore((s) => s.S)
   const todayIds = effectiveRoutineIds(S, todayISO())
   const todayRoutines = effectiveRoutines(S, todayISO())
   const todayName = todayRoutines.map((r) => r.name).join(' + ')
-  const todayOvr = S.dayPlan[todayISO()] !== undefined && pinState(S, S.dayPlan[todayISO()]) !== 'done' // a fulfilled pin is no override
+  const todayOvr =
+    S.dayPlan[todayISO()] !== undefined && pinState(S, S.dayPlan[todayISO()], todayISO(), todayISO()) !== 'done' // a fulfilled pin is no override
   const idSet = new Set(todayIds)
   const others = S.routines.filter((r) => !idSet.has(r.id))
   return (
@@ -302,25 +357,7 @@ function StartChooser() {
           </Button>
         </div>
       )}
-      {others.length > 0 && (
-        <>
-          <h4 className="sec">{t('Other routines')}</h4>
-          <div className="list">
-            {others.map((r) => (
-              <div key={r.id} className="item" onClick={() => startOrPreview([r.id])}>
-                <span className="lrow-i">
-                  <Icon name={glyphOf(r.emoji)} />
-                </span>
-                <div className="grow">
-                  <div className="tt">{r.name}</div>
-                  <div className="ss">{exCount(r.ex.length)}</div>
-                </div>
-                <span className="tag acc">{t('Start')}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+      {others.length > 0 && <OtherRoutines routines={others} />}
       <div style={{ height: 14 }} />
       <Button icon="shuffle" onClick={() => startFlow([])}>
         {t('Freestyle workout (pick as you go)')}
@@ -553,10 +590,11 @@ function ExerciseBlock({
     update(
       (s) =>
         inEntryUnit(s, entryIdx, (e) => {
+          const prev = e.sets[i]?.sides?.[side]?.w
           const row = setSideField(e.sets[i], side, field, v)
           row.sides[side].weightOrigin = WEIGHT_ORIGIN_MANUAL
           e.sets[i] = markWarmupEdited(row, field)
-          e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep)
+          e.sets = cascadeWeight(e.sets, i, v, side, e.target?.backoffStep, { prev })
           rerampOpen(s, e, i)
         }),
       true
@@ -669,11 +707,7 @@ function ExerciseBlock({
     // A pyramid reads as its targets, as on the routine row: "12 · 8 · 6 · Max · 12", never the
     // set count times the first target (#367). Its rows are the plan; nothing moves them.
     if (isPyramid(today))
-      return (
-        <div className="small dim planline" style={{ marginBottom: 4 }}>
-          {t('Plan: {0}', pyramidLabel(today.pyramid))}
-        </div>
-      )
+      return <span className="small dim planline">{t('Plan: {0}', pyramidLabel(today.pyramid))}</span>
     const todaySets = today.sets || planned.sets || 1
     const inPlan = timed
       ? today.sec == null || today.sec === planned.sec
@@ -688,14 +722,14 @@ function ExerciseBlock({
           ? t('reps from your last session')
           : null
     return (
-      <div className="small dim planline" style={{ marginBottom: 4 }}>
+      <span className="small dim planline">
         {/* A session stamped before `planned` kept a carry's metres: today's, not the 20 m default. */}
         {t(
           'Plan: {0}',
           setsRepsOf({ ...(mode === 'distance' && today.m > 0 ? { m: today.m } : {}), ...planned, mode })
         )}
         {note ? ' · ' + note : ''}
-      </div>
+      </span>
     )
   })()
   // What the rows are held against (#173): the last time in this routine (#216), or the best set
@@ -1409,7 +1443,13 @@ function ExerciseBlock({
   // rating or change one. rirOf-via-effortColor keeps the colour identical whether the value
   // is logged as RIR or RPE. With the +/- buttons switched off (Workout controls) a logged
   // rating is just the tinted value, which still opens the picker.
+  // Rate warm-ups too off (#1374): a warm-up row keeps an empty, hidden slot so its weight and
+  // reps stay in line with the work sets. A rating it already has stays stored, just not drawn.
+  const effortGap = (s) =>
+    isWarmupRow(s) && !warmupEffortOn(S) ? <span className="effcell effgap" aria-hidden="true" /> : null
   const effortCell = (s, i, col) => {
+    const gap = effortGap(s)
+    if (gap) return gap
     const v = s[col.f] ?? null
     const rir = col.eff === 'rpe' ? (v == null ? null : 10 - v) : v
     const color = effortColor(rir)
@@ -1496,6 +1536,8 @@ function ExerciseBlock({
     </div>
   )
   const sideEffortCell = (s, sd, i, side, col) => {
+    const gap = effortGap(s)
+    if (gap) return gap
     const v = sd[col.f] ?? null
     const rir = col.eff === 'rpe' ? (v == null ? null : 10 - v) : v
     const color = effortColor(rir)
@@ -1704,7 +1746,10 @@ function ExerciseBlock({
           after them line up (#322). */}
       {sideTagOf(s) && (
         <span className="tag acc nocap sidepill" data-l={t('Left')} data-r={t('Right')}>
-          <span>{sideTagOf(s)}</span>
+          <span className="full">{sideTagOf(s)}</span>
+          <span className="short" aria-hidden="true">
+            {s.side === 'L' ? t('L') : t('R')}
+          </span>
         </span>
       )}
       {cell(s, i, col1, 'w')}
@@ -1834,7 +1879,7 @@ function ExerciseBlock({
         </div>
       )}
       {/* compact view keeps the plan line: it is what the rows are measured against */}
-      {dense && planLine}
+      {dense && planLine && <div style={{ marginBottom: 4 }}>{planLine}</div>}
       {wc.pairButtons && !compact && !dense && (onPairPrev || onPairNext) && (
         <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
           {onPairPrev && (
@@ -1867,7 +1912,9 @@ function ExerciseBlock({
         (note, details, history, bar weight, progression) or is display-only (tags, "last time"). */}
       {!dense && (
         <>
-          <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8, alignItems: 'center' }}>
+            {/* The plan is the quiet first item of the tag row, so plan and pills share one wrapping line. */}
+            {planLine}
             {cardio && (
               <span className="tag acc">
                 <Icon name="figureRun" />
@@ -1941,7 +1988,6 @@ function ExerciseBlock({
               </span>
             </div>
           )}
-          {planLine}
           {refLine}
           {guidance && onProgressionSettings && (
             <button
@@ -2476,6 +2522,7 @@ const coveredTop = () => {
 function ActiveWorkout({ hidden = false }) {
   const nav = useNavigate()
   const S = useStore((s) => s.S)
+  const tourSandbox = useStore((s) => s.tourSandbox)
   const update = useStore((s) => s.update)
   // Whether "Ask the Coach" is on the exercise menu (lib/use-coach-gate.js).
   const coachGate = useCoachGate()
@@ -2499,6 +2546,17 @@ function ActiveWorkout({ hidden = false }) {
   // timed sets stays, since counting a hold is how its duration gets entered.
   const startRest = A.backfill || editing ? () => {} : liveRest
   const units = supersetUnits(A.entries)
+  // A key per unit that survives a move (the list's reorder measures rows by it): its exercises'
+  // ids, and a count when the same ones come twice.
+  const unitKeys = (() => {
+    const seen = new Map()
+    return units.map((u) => {
+      const k = u.map((i) => A.entries[i].occurrenceId || A.entries[i].id).join('+')
+      const n = (seen.get(k) || 0) + 1
+      seen.set(k, n)
+      return n > 1 ? k + '#' + n : k
+    })
+  })()
   const cur = Number.isInteger(A.cur) ? Math.min(Math.max(A.cur, 0), Math.max(0, A.entries.length - 1)) : 0
   const unit = A.entries.length ? unitOf(units, cur) : []
   const unitIdx = units.findIndex((u) => u === unit)
@@ -2554,14 +2612,14 @@ function ActiveWorkout({ hidden = false }) {
   }, [A.id])
   // Cards and Focus: when the rest after a timed exercise's last set runs out, the next exercise
   // comes up on its own (#532, lib/supersetFlow.js advanceAfterTimedRest), and after any exercise
-  // with Settings → Workout → "Next exercise when the rest ends" on (#1017). Once per rest.
+  // unless Settings → Workout → "Next exercise when the rest ends" is off (#1017, on by default #1149). Once per rest.
   useEffect(() => {
     const readyRest = useUI.getState().timer
     if (readyRestEnds === undefined || !readyRest?.ready || listMode || editing) return
     const live = useStore.getState().S.active
     if (!live) return
-    // #1017: with "Next exercise when the rest ends" on, weighted work moves on too.
-    const every = useStore.getState().S.autoNextExercise === true
+    // #1017: with "Next exercise when the rest ends" on (the default since #1149), weighted work moves on too.
+    const every = useStore.getState().S.autoNextExercise !== false
     const timed = (idx) =>
       every || modeOf({ ...(live.entries[idx]?.target || {}), id: live.entries[idx]?.id }) === 'time'
     const to = advanceAfterTimedRest(live.entries, supersetUnits(live.entries), readyRest.forIdx, live.cur, timed)
@@ -2576,16 +2634,21 @@ function ActiveWorkout({ hidden = false }) {
   const [openedState, setOpenedState] = useState(() => ({ len: A.entries.length, keys: new Set() }))
   const opened = openedState.len === A.entries.length ? openedState.keys : new Set()
   const finished = (u) => u.every((idx) => A.entries[idx].sets.length > 0 && A.entries[idx].sets.every((s) => s.done))
+  // A unit you opened stays open when it moves (hold-to-move): remembered by its exercises, not
+  // its place, so the open state does not jump to whatever lands where it was (owner 2026-11-24).
+  const keyOfUnit = new Map(units.map((u, k) => [u.join('-'), unitKeys[k]]))
+  const openedHas = (key) => opened.has(keyOfUnit.get(key) ?? key)
   const collapsed = new Set(
     collapseOn
-      ? units.filter((u) => !u.includes(cur) && !opened.has(u.join('-')) && finished(u)).map((u) => u.join('-'))
+      ? units.filter((u) => !u.includes(cur) && !openedHas(u.join('-')) && finished(u)).map((u) => u.join('-'))
       : []
   )
   const setUnitOpen = (key, open) =>
     setOpenedState((prev) => {
       const keys = new Set(prev.len === A.entries.length ? prev.keys : [])
-      if (open) keys.add(key)
-      else keys.delete(key)
+      const k = keyOfUnit.get(key) ?? key
+      if (open) keys.add(k)
+      else keys.delete(k)
       return { len: A.entries.length, keys }
     })
   const wc = workoutControls(S)
@@ -2849,6 +2912,7 @@ function ActiveWorkout({ hidden = false }) {
   // what was actually logged — in the session, in history and in a backup.
   const setField = (idx, i, field, v) =>
     mutEntry(idx, (e) => {
+      const prev = e.sets[i]?.w
       if (v == null) delete e.sets[i][field]
       else e.sets[i][field] = v
       // Typing a duration IS the new plan, the same way ticking the row ends it: a plan a displaced
@@ -2862,7 +2926,9 @@ function ActiveWorkout({ hidden = false }) {
       // warm-up edit stays on its own row, and the later rungs keep their ramp loads.
       if (field === 'w') {
         e.sets[i].weightOrigin = WEIGHT_ORIGIN_MANUAL
-        e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep)
+        // Only the later sets that still held this set's old weight follow (#1166): a pyramid's
+        // or last time's per-set loads stay their own.
+        e.sets = cascadeWeight(e.sets, i, v, undefined, e.target?.backoffStep, { prev })
         rerampOpen(useStore.getState().S, e, i)
       }
       // A warm-up you changed is yours from now on ("Your last session" carries it, #525).
@@ -2948,18 +3014,36 @@ function ActiveWorkout({ hidden = false }) {
     ui.stopWork()
     focusPointerEpoch.current++
     update((s) => {
-      const moved = (member ? moveActiveWorkoutEntry : moveActiveWorkoutUnit)(s.active, at, direction)
-      if (!moved) return
-      // The marker follows its unit: the superset card's scroll must not read that as a move.
-      lastCur.current = s.active.cur
-      progressHighWater.current = moved.indices.map((index) => progressHighWater.current[index])
-      const rest = useUI.getState().timer
-      if (rest && rest.forIdx != null) {
-        const forIdx = moved.indices.indexOf(rest.forIdx)
-        if (forIdx >= 0) useUI.setState({ timer: { ...rest, forIdx } })
-      }
+      remapMoved(s, (member ? moveActiveWorkoutEntry : moveActiveWorkoutUnit)(s.active, at, direction))
     }, true)
   }
+  // What every move does after the entries changed places: per-index state follows its entry.
+  const remapMoved = (s, moved) => {
+    if (!moved) return
+    // The marker follows its unit: the superset card's scroll must not read that as a move.
+    lastCur.current = s.active.cur
+    progressHighWater.current = moved.indices.map((index) => progressHighWater.current[index])
+    const rest = useUI.getState().timer
+    if (rest && rest.forIdx != null) {
+      const forIdx = moved.indices.indexOf(rest.forIdx)
+      if (forIdx >= 0) useUI.setState({ timer: { ...rest, forIdx } })
+    }
+  }
+  // The list layout's hold-to-move (lib/use-list-reorder.js, the same gesture as Plan, the
+  // rotation and Customize): hold an exercise's header line, or press its grip, and drag the
+  // whole exercise or superset to its new place (Discord 2026-11-21). `to` is the unit's index
+  // after the move. Not while a timed set runs: it writes by index.
+  const moveUnitTo = (fromUnit, toUnit) => {
+    const ui = useUI.getState()
+    const at = units[fromUnit]?.[0]
+    if (ui.work || at == null) return
+    ui.stopWork()
+    focusPointerEpoch.current++
+    update((s) => {
+      remapMoved(s, moveActiveWorkoutUnitTo(s.active, at, toUnit))
+    }, true)
+  }
+  const unitReorder = useListReorder(units.length, moveUnitTo)
 
   const moveCurrentUnit = (direction) => moveUnitAt(cur, direction)
 
@@ -3201,6 +3285,32 @@ function ActiveWorkout({ hidden = false }) {
     if (fresh) progressHighWater.current = fresh.entries.map((e) => e.sets.filter((s) => s.done).length)
     workoutCompleteSheet()
   }
+  // The same tick in a live session, for whoever logs after training (Discord "Tick a whole
+  // day's training in one go"). It asks first, since one stray tap would otherwise tick a whole
+  // workout, and the toast can put the sets back the way they were. No rest timer starts: the
+  // sets are ticked in the state, not one by one through the row's tick.
+  const setsLeft = A.entries.reduce((n, e) => n + (e.sets || []).filter((s) => !s.done).length, 0)
+  const askMarkAllDone = () =>
+    confirmSheet({
+      title: t('Tick every set?'),
+      message: t('The {0} sets still open get ticked as planned. No rest timers start.', setsLeft),
+      confirmText: t('Tick them all'),
+      onConfirm: () => {
+        const before = useStore.getState().S.active
+        const id = before?.id
+        const entries = before?.entries
+        markAllDone()
+        useUI.getState().toast(t('Every set ticked'), {
+          action: t('Undo'),
+          onAction: () => {
+            update((s) => {
+              if (s.active && s.active.id === id) s.active.entries = entries
+            })
+            progressHighWater.current = entries.map((e) => e.sets.filter((x) => x.done).length)
+          }
+        })
+      }
+    })
   // Adds an exercise after the current unit: the button under the session and the ⋯ menu's Add.
   const addExercise = () => {
     const recommended = !A.backfill && !A.editingWorkoutId
@@ -3403,6 +3513,14 @@ function ActiveWorkout({ hidden = false }) {
                   onClick: addRoutineToSessionSheet
                 },
                 { icon: 'pencil', label: t('Rename workout'), onClick: renameWorkoutSheet },
+                !A.backfill &&
+                  !editing &&
+                  setsLeft > 0 && {
+                    icon: 'checkCircle',
+                    label: t('Mark all sets done'),
+                    sub: t('Logging after training? Ticks the rest in one go'),
+                    onClick: askMarkAllDone
+                  },
                 gymSwitchable && {
                   icon: 'house',
                   label: t('Gym'),
@@ -3547,7 +3665,7 @@ function ActiveWorkout({ hidden = false }) {
       null,
       null,
       undefined,
-      { freestyle: routine ? false : 'edit' }
+      { freestyle: routine ? false : 'edit', keepOnClose: true }
     )
   }
 
@@ -3946,7 +4064,11 @@ function ActiveWorkout({ hidden = false }) {
           update((s) => {
             if (s.active) s.active.cur = step.nextIdx
           })
+        // A round's rest announces what comes after it; between members there is no rest, so
+        // the member that is next gets said here instead, or a circuit says only its first
+        // exercise (#1210).
         if (step.roundDone) startRest(restAfter, idx, { forSet: i, rest: 'superset' })
+        else if (step.nextIdx != null) cues.movedOn(idx)
       }
       onFocusProgress?.({ unitDone: freshUnitDone })
     }
@@ -4335,6 +4457,12 @@ function ActiveWorkout({ hidden = false }) {
     }
   }, [])
 
+  // A new profile's first workout asks once: one exercise per page, or the whole list.
+  useEffect(() => {
+    const st = useStore.getState()
+    if (shouldAskLayout(st.S, { sandbox: !!st.tourSandbox, editing: !!editing })) askLayout()
+  }, [])
+
   // Live-presence heartbeat so the admin dashboard can show who's training now. Signed-in only —
   // guests have no server session. Reads fresh state each tick so progress stays current.
   useEffect(() => {
@@ -4436,7 +4564,9 @@ function ActiveWorkout({ hidden = false }) {
               </button>
             ) : null}
             <div className="whdr-mid">
-              <div className="whdr-name">{A.name}</div>
+              <div className="whdr-name">
+                <span className="whdr-title">{A.name}</span>
+              </div>
               <div className="sub">
                 {A.backfill || editing ? (
                   fmtDate(A.d, true)
@@ -4463,6 +4593,7 @@ function ActiveWorkout({ hidden = false }) {
                 ))}
             </div>
             {(!chipRow || immersiveFocus) && sessionMap}
+            {showLinkSign(A, editing, tourSandbox) && <LinkSign />}
             <button
               className="iconbtn"
               data-tour="workout-more"
@@ -4568,25 +4699,49 @@ function ActiveWorkout({ hidden = false }) {
           <>
             {A.entries.length ? (
               listMode ? (
-                <div className="workout-list" data-testid="workout-list" ref={listRef}>
+                <div
+                  className="workout-list"
+                  data-testid="workout-list"
+                  ref={(el) => {
+                    listRef.current = el
+                    unitReorder.listRef.current = el
+                  }}
+                >
                   {units.map((u, ui) => {
                     const multi = u.length > 1
+                    const unitName = u.map((idx) => exerciseNameText(exOr(A.entries[idx].id))).join(' + ')
                     const isCur = u.includes(cur)
                     const isCollapsed = collapsed.has(u.join('-'))
                     // Finished and tapped open again: it says it can fold back, and does on a tap.
-                    const reopened = collapseOn && !isCur && !isCollapsed && opened.has(u.join('-')) && finished(u)
+                    const reopened = collapseOn && !isCur && !isCollapsed && openedHas(u.join('-')) && finished(u)
                     return (
                       <section
-                        key={u.join('-')}
+                        key={unitKeys[ui]}
                         className={'wl-unit' + (isCur ? ' cur' : '')}
                         data-exidx={u[0]}
                         data-unit-key={u.join('-')}
+                        data-reorder-row
+                        data-reorder-key={unitKeys[ui]}
+                        style={unitReorder.rowStyle(ui)}
                       >
-                        <div className="wl-hd">
-                          <span className="muted small">
-                            {multi
-                              ? t('Superset {0} / {1}', ui + 1, units.length)
-                              : t('Exercise {0} / {1}', ui + 1, units.length)}
+                        <div className="wl-hd" {...(working ? {} : unitReorder.press(ui))}>
+                          <span className="row" style={{ gap: 4 }}>
+                            {units.length > 1 && !working && (
+                              <button
+                                type="button"
+                                className="reorder-grip"
+                                aria-label={t('Move {0}', unitName)}
+                                title={t('Drag to reorder')}
+                                {...unitReorder.handle(ui)}
+                              >
+                                <Icon name="grip" />
+                              </button>
+                            )}
+                            <span className="muted small">
+                              {multi
+                                ? t('Superset {0} / {1}', ui + 1, units.length)
+                                : t('Exercise {0} / {1}', ui + 1, units.length)}
+                            </span>
                           </span>
                           <span className="row" style={{ gap: 6 }}>
                             {/* One of each per exercise down the list, so each says which (P4): "Exercise 2 / 5: Set current". */}
@@ -4969,5 +5124,10 @@ export function _resetHintQuiet() {
 
 export default function Workout({ hidden = false }) {
   const active = useStore((s) => s.S.active)
+  const sounds = useStore((s) => !!s.S.sound)
+  // The audio context is made while the phone is idle, not inside the first set's tap.
+  useEffect(() => {
+    if (active) prepareAudio(sounds)
+  }, [!!active, sounds]) // eslint-disable-line react-hooks/exhaustive-deps
   return active ? <ActiveWorkout hidden={hidden} /> : <StartChooser />
 }

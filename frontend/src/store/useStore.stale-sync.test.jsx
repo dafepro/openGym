@@ -18,21 +18,34 @@ vi.mock('../sheets.jsx', () => ({ askAddDeviceData: async () => false }))
 import { api } from '../lib/api.js'
 import { DEF, useStore } from './useStore.js'
 
-const clone = v => JSON.parse(JSON.stringify(v))
+const clone = (v) => JSON.parse(JSON.stringify(v))
 const workout = (id, d = '2026-10-01') => ({ id, d, start: 1, end: 2, entries: [] })
-const ids = xs => (xs || []).map(x => x.id)
+const ids = (xs) => (xs || []).map((x) => x.id)
 const A = { id: 'acct-a', name: 'anna' }
 const B = { id: 'acct-b', name: 'bruno' }
-const flush = async (n = 20) => { for (let i = 0; i < n; i++) await Promise.resolve() }
+const flush = async (n = 20) => {
+  for (let i = 0; i < n; i++) await Promise.resolve()
+}
 
 // Every call waits for the test: { path, method, body, resolve, reject }.
 let calls = []
-const pending = () => calls.filter(c => !c.done)
-const call = (method, path = '/api/data') => pending().find(c => c.method === method && c.path === path)
-const answer = (c, v) => { c.done = true; c.resolve(v) }
-const refuse = (c, e) => { c.done = true; c.reject(e) }
-const conflict = (state, rev) => Object.assign(new Error('conflict'), { status: 409, data: { error: 'conflict', state, rev } })
-const putsSince = i => calls.slice(i).filter(c => c.method === 'PUT').map(c => c.body)
+const pending = () => calls.filter((c) => !c.done)
+const call = (method, path = '/api/data') => pending().find((c) => c.method === method && c.path === path)
+const answer = (c, v) => {
+  c.done = true
+  c.resolve(v)
+}
+const refuse = (c, e) => {
+  c.done = true
+  c.reject(e)
+}
+const conflict = (state, rev) =>
+  Object.assign(new Error('conflict'), { status: 409, data: { error: 'conflict', state, rev } })
+const putsSince = (i) =>
+  calls
+    .slice(i)
+    .filter((c) => c.method === 'PUT')
+    .map((c) => c.body)
 // Whatever is still waiting gets an ordinary answer, so nothing hangs into the next test.
 async function drain() {
   for (let round = 0; round < 10 && pending().length; round++) {
@@ -57,21 +70,40 @@ async function switchToB() {
   await flush()
   // A store that still waits on A's request before reading B's copy asks for it once that
   // request is answered; the test answers B's read whenever it goes out.
-  return { adoption, settle: async () => { for (let i = 0; i < 5 && !call('GET'); i++) await flush(); const g = call('GET'); if (g) answer(g, { state: clone(SERVER_B), rev: 40 }); return adoption } }
+  return {
+    adoption,
+    settle: async () => {
+      for (let i = 0; i < 5 && !call('GET'); i++) await flush()
+      const g = call('GET')
+      if (g) answer(g, { state: clone(SERVER_B), rev: 40 })
+      return adoption
+    }
+  }
 }
 const marker = () => JSON.parse(localStorage.getItem('gym_sync'))
-const stashFor = uid => Object.values(JSON.parse(localStorage.getItem('gym_stash') || '{}')).find(e => e.uid === uid)
-const noneOfA = S => ids(S.workouts).filter(id => id.startsWith('a'))
+const stashFor = (uid) =>
+  Object.values(JSON.parse(localStorage.getItem('gym_stash') || '{}')).find((e) => e.uid === uid)
+const noneOfA = (S) => ids(S.workouts).filter((id) => id.startsWith('a'))
 
 beforeEach(() => {
   localStorage.clear()
   calls = []
   api.mockReset()
-  api.mockImplementation((path, opts = {}) => new Promise((resolve, reject) => {
-    calls.push({ path, method: opts.method || 'GET', body: opts.body ? JSON.parse(opts.body) : null, resolve, reject })
-  }))
+  api.mockImplementation(
+    (path, opts = {}) =>
+      new Promise((resolve, reject) => {
+        calls.push({
+          path,
+          method: opts.method || 'GET',
+          body: opts.body ? JSON.parse(opts.body) : null,
+          resolve,
+          reject
+        })
+      })
+  )
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await drain()
   useStore.getState().setUser(null)
   await drain()
@@ -81,13 +113,15 @@ afterEach(async () => {
 })
 
 describe('a push answered after another account signed in', () => {
-  it('a 200 for A leaves B\'s revision, status and copy alone, and A\'s change stays kept for A', async () => {
+  it("a 200 for A leaves B's revision, status and copy alone, and A's change stays kept for A", async () => {
     asA()
-    useStore.getState().update(s => { s.workouts.push(workout('a-new', '2026-10-02')) })
+    useStore.getState().update((s) => {
+      s.workouts.push(workout('a-new', '2026-10-02'))
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
-    expect(putA.body.state.workouts.map(w => w.id)).toContain('a-new')
+    expect(putA.body.state.workouts.map((w) => w.id)).toContain('a-new')
 
     const b = await switchToB()
     await b.settle()
@@ -107,9 +141,11 @@ describe('a push answered after another account signed in', () => {
     expect(ids(stashFor('acct-a')?.state?.workouts)).toContain('a-new')
   })
 
-  it('a 409 for A merges nothing into B and sends nothing of A\'s under B', async () => {
+  it("a 409 for A merges nothing into B and sends nothing of A's under B", async () => {
     asA()
-    useStore.getState().update(s => { s.workouts.push(workout('a-new', '2026-10-02')) })
+    useStore.getState().update((s) => {
+      s.workouts.push(workout('a-new', '2026-10-02'))
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
@@ -118,12 +154,17 @@ describe('a push answered after another account signed in', () => {
     await b.settle()
     const from = calls.length
     // B changes something of its own and pushes it.
-    useStore.getState().update(s => { s.workouts.push(workout('b-new', '2026-10-03')) })
+    useStore.getState().update((s) => {
+      s.workouts.push(workout('b-new', '2026-10-03'))
+    })
     useStore.getState().pushState()
     await flush()
 
     // A's server copy moved on meanwhile: the old request comes back refused, with it attached.
-    refuse(putA, conflict({ ...clone(SERVER_A), workouts: [workout('a1'), workout('a-other', '2026-10-04')], _rev: 5 }, 5))
+    refuse(
+      putA,
+      conflict({ ...clone(SERVER_A), workouts: [workout('a1'), workout('a-other', '2026-10-04')], _rev: 5 }, 5)
+    )
     await flush()
     await drain()
 
@@ -136,9 +177,11 @@ describe('a push answered after another account signed in', () => {
     expect(ids(stashFor('acct-a')?.state?.workouts)).toContain('a-new')
   })
 
-  it('a failed push for A does not mark B\'s copy owed or its status failed', async () => {
+  it("a failed push for A does not mark B's copy owed or its status failed", async () => {
     asA()
-    useStore.getState().update(s => { s.restSec = 77 })
+    useStore.getState().update((s) => {
+      s.restSec = 77
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
@@ -157,7 +200,7 @@ describe('a push answered after another account signed in', () => {
 })
 
 describe('a pull answered after another account signed in', () => {
-  it('A\'s server copy never reaches B\'s copy, storage or pushes, and B adopts its own', async () => {
+  it("A's server copy never reaches B's copy, storage or pushes, and B adopts its own", async () => {
     asA()
     useStore.getState().pullState()
     await flush()
@@ -165,7 +208,10 @@ describe('a pull answered after another account signed in', () => {
     const from = calls.length
 
     const b = await switchToB()
-    answer(getA, { state: { ...clone(SERVER_A), workouts: [workout('a1'), workout('a-remote', '2026-10-05')], _rev: 7 }, rev: 7 })
+    answer(getA, {
+      state: { ...clone(SERVER_A), workouts: [workout('a1'), workout('a-remote', '2026-10-05')], _rev: 7 },
+      rev: 7
+    })
     await flush()
     await b.settle()
     await drain()
@@ -180,7 +226,7 @@ describe('a pull answered after another account signed in', () => {
     for (const body of putsSince(from)) expect(noneOfA(body.state)).toEqual([])
   })
 
-  it('B\'s sign-in reads its own copy at once instead of waiting for A\'s read', async () => {
+  it("B's sign-in reads its own copy at once instead of waiting for A's read", async () => {
     asA()
     useStore.getState().pullState()
     await flush()
@@ -188,7 +234,7 @@ describe('a pull answered after another account signed in', () => {
     useStore.getState().setUser(B, { adopt: true })
     const adoption = useStore.getState().adoptProfile(async () => false)
     await flush()
-    const getB = pending().find(c => c.method === 'GET' && c !== getA)
+    const getB = pending().find((c) => c.method === 'GET' && c !== getA)
     expect(getB).toBeTruthy()
     answer(getB, { state: clone(SERVER_B), rev: 40 })
     await adoption
@@ -199,11 +245,13 @@ describe('a pull answered after another account signed in', () => {
   })
 
   it('a revision check for A answered under B starts no pull and confirms nothing', async () => {
+    // A clock that moves on every read: a confirmation always stamps a new time, even inside one
+    // real millisecond, so "confirmed" and "confirmed nothing" can be told apart.
     let now = Date.now()
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => ++now)
     asA()
     const synced = useStore.getState().sync.lastSynced
-    window.dispatchEvent(new Event('online'))   // checkRev(true)
+    window.dispatchEvent(new Event('online')) // checkRev(true)
     await flush()
     const revA = call('GET', '/api/data/rev')
     expect(revA).toBeTruthy()
@@ -222,7 +270,7 @@ describe('a pull answered after another account signed in', () => {
 })
 
 describe('an adoption interrupted by another sign-in', () => {
-  it('B gets its own adoption, and A\'s late answer neither applies A\'s copy nor ends B\'s hold', async () => {
+  it("B gets its own adoption, and A's late answer neither applies A's copy nor ends B's hold", async () => {
     // A guest's copy; A signs in and its adoption is reading A's server copy.
     useStore.setState({ S: { ...clone(DEF), _ts: 50, workouts: [workout('g1')] }, user: null, ready: true })
     useStore.getState().setUser(A, { adopt: true })
@@ -236,7 +284,7 @@ describe('an adoption interrupted by another sign-in', () => {
     const adoptB = useStore.getState().adoptProfile(async () => false)
     await flush()
     expect(adoptB).not.toBe(adoptA)
-    const getB = pending().find(c => c.method === 'GET' && c !== getA)
+    const getB = pending().find((c) => c.method === 'GET' && c !== getA)
     expect(getB).toBeTruthy()
 
     answer(getA, { state: clone(SERVER_A), rev: 4 })
@@ -264,11 +312,13 @@ describe('an adoption interrupted by another sign-in', () => {
 describe('a request answered after the device was signed out', () => {
   it('the session ending (no user) drops a late push and its 409 without a retry', async () => {
     asA()
-    useStore.getState().update(s => { s.workouts.push(workout('a-new', '2026-10-02')) })
+    useStore.getState().update((s) => {
+      s.workouts.push(workout('a-new', '2026-10-02'))
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
-    useStore.getState().setUser(null)   // what boot does on a 401
+    useStore.getState().setUser(null) // what boot does on a 401
     const from = calls.length
     refuse(putA, conflict({ ...clone(SERVER_A), _rev: 5 }, 5))
     await flush()
@@ -280,7 +330,9 @@ describe('a request answered after the device was signed out', () => {
 
   it('another tab signing out: a late 200 writes no revision marker over the signed-out copy', async () => {
     asA()
-    useStore.getState().update(s => { s.restSec = 91 })
+    useStore.getState().update((s) => {
+      s.restSec = 91
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
@@ -297,7 +349,9 @@ describe('a request answered after the device was signed out', () => {
 
   it('another tab signing out: a late 409 merges nothing and sends nothing', async () => {
     asA()
-    useStore.getState().update(s => { s.restSec = 92 })
+    useStore.getState().update((s) => {
+      s.restSec = 92
+    })
     useStore.getState().pushState()
     await flush()
     const putA = call('PUT')
@@ -314,10 +368,15 @@ describe('a request answered after the device was signed out', () => {
 describe('one account, nothing switched: sync as before', () => {
   it('a 409 still merges the server copy and pushes again against its revision', async () => {
     asA()
-    useStore.getState().update(s => { s.workouts.push(workout('a-new', '2026-10-02')) })
+    useStore.getState().update((s) => {
+      s.workouts.push(workout('a-new', '2026-10-02'))
+    })
     const push = useStore.getState().pushState()
     await flush()
-    refuse(call('PUT'), conflict({ ...clone(SERVER_A), workouts: [workout('a1'), workout('a-other', '2026-10-04')], _rev: 5 }, 5))
+    refuse(
+      call('PUT'),
+      conflict({ ...clone(SERVER_A), workouts: [workout('a1'), workout('a-other', '2026-10-04')], _rev: 5 }, 5)
+    )
     await flush()
     const retry = call('PUT')
     expect(retry.body.baseRev).toBe(5)
@@ -340,10 +399,14 @@ describe('one account, nothing switched: sync as before', () => {
 
   it('a push asked for while one is in flight still goes after it', async () => {
     asA()
-    useStore.getState().update(s => { s.restSec = 61 })
+    useStore.getState().update((s) => {
+      s.restSec = 61
+    })
     const first = useStore.getState().pushState()
     await flush()
-    useStore.getState().update(s => { s.restSec = 62 })
+    useStore.getState().update((s) => {
+      s.restSec = 62
+    })
     useStore.getState().pushState()
     answer(call('PUT'), { ok: true, rev: 5 })
     await first
