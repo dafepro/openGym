@@ -43,18 +43,20 @@ export const ADAPTERS = { anthropic, openai, gemini, minimax, openrouter, compat
 // somebody's laptop is slower still, so the OpenAI-compatible endpoint gets the long budget.
 export const TIMEOUT_MS = 10 * 60000
 export const LOCAL_ENDPOINT_TIMEOUT_MS = 25 * 60000
-export const timeoutFor = provider => (provider === 'compatible' ? LOCAL_ENDPOINT_TIMEOUT_MS : TIMEOUT_MS)
+export const timeoutFor = (provider) => (provider === 'compatible' ? LOCAL_ENDPOINT_TIMEOUT_MS : TIMEOUT_MS)
 const PENDING_DAYS = 14
 const HANDLE_LENGTH = 16
 
 let job = null
 let lastError = null
-let last = null   // how the most recent job ended — the same shape the server's status() reports
+let last = null // how the most recent job ended — the same shape the server's status() reports
 // Reported to the screens through the same status shape the server answers with; a toast is
 // also raised because on the server a failed job lands in the admin card, and here there is
 // no admin card — the user is the operator.
 let notify = null
-export function setNotifier(fn) { notify = fn }
+export function setNotifier(fn) {
+  notify = fn
+}
 
 /* ---------- what this phone is configured with ---------- */
 
@@ -62,17 +64,34 @@ export function setNotifier(fn) { notify = fn }
 // to an address on the home network (#913, providers.js phoneMayCall). The setup screen refuses
 // anything else up front; this is the same rule at the moment of the call, for a device file
 // written some other way and for every URL the adapters derive from the base.
-export const guardedFetch = (url, init) => (phoneMayCall(url)
-  ? nativeFetch(url, init)
-  : Promise.reject(new Error(t('Plain http:// only works for an address on your home network, like 192.168.x.x, a .local name or a Tailscale 100.x address. Anything on the internet needs https://.'))))
+export const guardedFetch = (url, init) =>
+  phoneMayCall(url)
+    ? nativeFetch(url, init)
+    : Promise.reject(
+        new Error(
+          t(
+            'Plain http:// only works for an address on your home network, like 192.168.x.x, a .local name or a Tailscale 100.x address. Anything on the internet needs https://.'
+          )
+        )
+      )
 
-const cfgOf = d => ({ provider: d.provider, providerOptions: d.baseUrl ? { [d.provider]: { baseUrl: d.baseUrl } } : {} })
+const cfgOf = (d) => ({
+  provider: d.provider,
+  providerOptions: d.baseUrl ? { [d.provider]: { baseUrl: d.baseUrl } } : {}
+})
 const envOf = (d, key) => (key ? { [HTTP_PROVIDERS[d.provider].apiKeyEnv]: key } : {})
 
 function mintHandle() {
   const bytes = new Uint8Array(12)
-  ;(globalThis.crypto || {}).getRandomValues ? crypto.getRandomValues(bytes) : bytes.forEach((_, i) => { bytes[i] = Math.floor(Math.random() * 256) })
-  let bin = ''; bytes.forEach(b => { bin += String.fromCharCode(b) })
+  ;(globalThis.crypto || {}).getRandomValues
+    ? crypto.getRandomValues(bytes)
+    : bytes.forEach((_, i) => {
+        bytes[i] = Math.floor(Math.random() * 256)
+      })
+  let bin = ''
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b)
+  })
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '').slice(0, HANDLE_LENGTH)
 }
 async function handle() {
@@ -101,31 +120,52 @@ async function bumpDaily() {
 export async function localStatus() {
   const d = await loadCoachDevice()
   if (d.pending && d.pending.expiresAt && d.pending.expiresAt < Date.now()) await saveCoachDevice({ pending: null })
-  return { job, pending: (await loadCoachDevice()).pending || null, cap: hostedCoach() ? null : await capState(), lastError, last, maxMessageLen: coachLimits(d).maxMessageLen }
+  return {
+    job,
+    pending: (await loadCoachDevice()).pending || null,
+    cap: hostedCoach() ? null : await capState(),
+    lastError,
+    last,
+    maxMessageLen: coachLimits(d).maxMessageLen
+  }
 }
 
 export const localReview = async (S, note, vitals) => {
   const d = await loadCoachDevice()
-  return start(S, 'review', { note: note ? String(note).slice(0, coachLimits(d).maxMessageLen) : null, vitals: vitals || null })
+  return start(S, 'review', {
+    note: note ? String(note).slice(0, coachLimits(d).maxMessageLen) : null,
+    vitals: vitals || null
+  })
 }
 export const localPlan = (S, intake) => start(S, 'create', { intake: intake || null })
 export const localRefine = async (S, text) => {
   const d = await loadCoachDevice()
   const pendingCreate = d.pending && d.pending.kind === 'create' ? d.pending : null
-  return start(S, 'create', { refine: String(text || '').slice(0, coachLimits(d).maxMessageLen), previous: pendingCreate?.bundle || null, iteration: (pendingCreate?.iteration || 1) + 1 })
+  return start(S, 'create', {
+    refine: String(text || '').slice(0, coachLimits(d).maxMessageLen),
+    previous: pendingCreate?.bundle || null,
+    iteration: (pendingCreate?.iteration || 1) + 1
+  })
 }
 export const localDebrief = (S, workoutId) => start(S, 'debrief', { workoutId: workoutId || null })
 export const localAsk = async (S, text, today, vitals, routines) => {
   const d = await loadCoachDevice()
-  return start(S, 'ask', { note: String(text || '').slice(0, coachLimits(d).maxMessageLen), today: today || null, vitals: vitals || null, routines: routines || null })
+  return start(S, 'ask', {
+    note: String(text || '').slice(0, coachLimits(d).maxMessageLen),
+    today: today || null,
+    vitals: vitals || null,
+    routines: routines || null
+  })
 }
 
 // An exercise of the running session, and why it needs a rethink (the `adapt` job).
 export const localAdapt = async (S, { today, entry, reason, text, activeId } = {}) => {
   const d = await loadCoachDevice()
   return start(S, 'adapt', {
-    today: today || null, focus: { entry, reason }, activeId: typeof activeId === 'string' ? activeId : null,
-    note: text ? String(text).slice(0, coachLimits(d).maxMessageLen) : null,
+    today: today || null,
+    focus: { entry, reason },
+    activeId: typeof activeId === 'string' ? activeId : null,
+    note: text ? String(text).slice(0, coachLimits(d).maxMessageLen) : null
   })
 }
 
@@ -150,32 +190,66 @@ export async function localScheduled(S, now = new Date()) {
   if (cap.limit > 0 && cap.used >= cap.limit) return null
   const tz = deviceZone()
   if (!isDue(S.coach, S, wallClock(now), d.reviewedAt || 0, tz)) return null
-  try { return await start(S, 'review', { scheduled: true }) } catch { return null }
+  try {
+    return await start(S, 'review', { scheduled: true })
+  } catch {
+    return null
+  }
 }
 // The phone's own clock, in the shape the server's userNow() hands the tick.
 export function wallClock(now) {
-  const p = n => String(n).padStart(2, '0')
-  return { date: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`, hhmm: `${p(now.getHours())}:${p(now.getMinutes())}`, weekday: now.getDay() }
+  const p = (n) => String(n).padStart(2, '0')
+  return {
+    date: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`,
+    hhmm: `${p(now.getHours())}:${p(now.getMinutes())}`,
+    weekday: now.getDay()
+  }
 }
-const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch { return null } }
+const deviceZone = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null
+  } catch {
+    return null
+  }
+}
 // A read answer gives back the proposal it was asked beside, as the server does.
-export async function localResolve() {
+export async function localResolve(body) {
   const d = await loadCoachDevice()
-  await saveCoachDevice({ pending: d.pending?.kind === 'ask' || d.pending?.kind === 'adapt' ? waitingProposal(d.pending.prev) : null })
+  // As on the server: a decision about another proposal (late, or resent) settles nothing.
+  if (!d.pending || (body?.id && d.pending.id !== body.id)) return { ok: true }
+  await saveCoachDevice({
+    pending: d.pending?.kind === 'ask' || d.pending?.kind === 'adapt' ? waitingProposal(d.pending.prev) : null
+  })
   return { ok: true }
 }
-export async function localForget() { job = null; lastError = null; await saveCoachDevice({ pending: null, daily: null, reviewedAt: null }); return { ok: true } }
+export async function localForget() {
+  job = null
+  lastError = null
+  await saveCoachDevice({ pending: null, daily: null, reviewedAt: null })
+  return { ok: true }
+}
 
 export async function localDisclosure() {
   const d = await loadCoachDevice()
-  if (hostedCoach()) return {provider:'openai',providerLabel:'OpenAI',categories:payloadLib.DATA_CATEGORIES,version:1,payer:'instance',host:'api.openai.com'}
+  if (hostedCoach())
+    return {
+      provider: 'openai',
+      providerLabel: 'OpenAI',
+      categories: payloadLib.DATA_CATEGORIES,
+      version: 1,
+      payer: 'instance',
+      host: 'api.openai.com'
+    }
   const meta = HTTP_PROVIDERS[d.provider] || {}
   const base = d.provider ? baseUrlFor(d.provider, cfgOf(d)) : ''
   return {
-    provider: d.provider, providerLabel: meta.label || t('the configured AI provider'),
-    categories: payloadLib.DATA_CATEGORIES, version: 1,
+    provider: d.provider,
+    providerLabel: meta.label || t('the configured AI provider'),
+    categories: payloadLib.DATA_CATEGORIES,
+    version: 1,
     // The honest difference from the self-hosted flow: it is the user's own account.
-    payer: 'you', host: hostOf(base)
+    payer: 'you',
+    host: hostOf(base)
   }
 }
 
@@ -186,29 +260,96 @@ export async function localModels(settings, key) {
   return adapter.models(cfgOf(settings), envOf(settings, key), { fetch: guardedFetch, timeoutMs: 20000 })
 }
 
-const hostOf = url => { try { return new URL(url).host } catch { return url || '' } }
+const hostOf = (url) => {
+  try {
+    return new URL(url).host
+  } catch {
+    return url || ''
+  }
+}
+
+/* ---------- the app going to the background (#1290) ----------
+   The request runs inside the app, and Android and iOS cut its socket a little after the app
+   leaves the screen ("Software caused connection abort" after a minute). The web app never saw
+   it; on a phone it ended every longer answer the person did not watch. A job whose connection
+   dropped after the app went to the background is now asked again, once, when the app is back:
+   the same job, so the chat gets one reply, not two. */
+let inBackground = false
+let wentBackground = false
+const foregroundWaiters = []
+export function _appState(isActive) {
+  if (!isActive) {
+    inBackground = true
+    if (job) wentBackground = true
+    return
+  }
+  inBackground = false
+  foregroundWaiters.splice(0).forEach((f) => f())
+}
+let appWatched = false
+function watchApp() {
+  if (appWatched) return
+  appWatched = true
+  import('@capacitor/app')
+    .then(({ App }) => App.addListener('appStateChange', ({ isActive }) => _appState(isActive)))
+    .catch(() => {})
+  try {
+    document.addEventListener('visibilitychange', () => _appState(document.visibilityState !== 'hidden'))
+  } catch {
+    /* no document */
+  }
+}
+const backInForeground = () => (inBackground ? new Promise((r) => foregroundWaiters.push(r)) : Promise.resolve())
+// The connection failures a backgrounded app causes; a refusal or a bad answer is not one of them.
+const DROPPED = new Set(['cutoff', 'unreachable'])
 
 /* ---------- running a job ---------- */
 
 async function start(S, kind, opts) {
-  if (job) throw Object.assign(new Error(t('The Coach is already thinking about your training.')), { status: 409, code: 'busy' })
-  if (!S?.coach?.consent?.agreedAt) throw Object.assign(new Error(t('The Coach needs your go-ahead first.')), { status: 403, code: 'consent' })
+  if (job)
+    throw Object.assign(new Error(t('The Coach is already thinking about your training.')), {
+      status: 409,
+      code: 'busy'
+    })
+  if (!S?.coach?.consent?.agreedAt)
+    throw Object.assign(new Error(t('The Coach needs your go-ahead first.')), { status: 403, code: 'consent' })
   const d = await loadCoachDevice()
   const adapter = ADAPTERS[d.provider]
-  if (!hostedCoach() && (d.mode !== 'byok' || !adapter)) throw Object.assign(new Error(t('The Coach isn’t set up on this phone.')), { status: 503, code: 'off' })
+  if (!hostedCoach() && (d.mode !== 'byok' || !adapter))
+    throw Object.assign(new Error(t('The Coach isn’t set up on this phone.')), { status: 503, code: 'off' })
   const cap = await capState()
   // 0 is the documented "no limit" (the dial's own floor), same as the instance cap.
-  if (!hostedCoach() && cap.limit > 0 && cap.used >= cap.limit) throw Object.assign(new Error(t('The Coach is taking a breather. You’ve used today’s {0} runs on this phone.', cap.limit)), { status: 429, code: 'cap' })
+  if (!hostedCoach() && cap.limit > 0 && cap.used >= cap.limit)
+    throw Object.assign(
+      new Error(t('The Coach is taking a breather. You’ve used today’s {0} runs on this phone.', cap.limit)),
+      { status: 429, code: 'cap' }
+    )
 
-  if (job) throw Object.assign(new Error(t('The Coach is already thinking about your training.')), { status: 409, code: 'busy' })
+  if (job)
+    throw Object.assign(new Error(t('The Coach is already thinking about your training.')), {
+      status: 409,
+      code: 'busy'
+    })
   if (!hostedCoach()) await bumpDaily()
-  job = { id: 'local-' + Date.now().toString(36), kind, state: 'running', startedAt: Date.now(), ...(opts.scheduled ? { trigger: 'scheduled' } : {}) }
+  watchApp()
+  wentBackground = inBackground
+  job = {
+    id: 'local-' + Date.now().toString(36),
+    kind,
+    state: 'running',
+    startedAt: Date.now(),
+    ...(opts.scheduled ? { trigger: 'scheduled' } : {})
+  }
   lastError = null
   // Not awaited: the screens poll, exactly as they do against a server.
   const started = job
-  run(S, kind, opts, d, adapter, started).catch(e => {
-    if (job === started) lastError = { errorClass: 'internal', detail: String(e?.message || e) }
-  }).finally(() => { if (job === started) job = null })
+  run(S, kind, opts, d, adapter, started)
+    .catch((e) => {
+      if (job === started) lastError = { errorClass: 'internal', detail: String(e?.message || e) }
+    })
+    .finally(() => {
+      if (job === started) job = null
+    })
   return { job }
 }
 
@@ -216,18 +357,33 @@ async function run(S, kind, opts, d, adapter, started) {
   // Web research on a chat question, with a provider that can search and the person's switch on.
   const useWeb = !hostedCoach() && kind === 'ask' && !!HTTP_PROVIDERS[d.provider]?.web && S.coach?.web === true
   const payload = payloadLib.build(S, {
-    handle: await handle(), kind, intake: opts.intake, note: opts.note, refine: opts.refine, previous: opts.previous, workoutId: opts.workoutId, today: opts.today, focus: opts.focus,
-    vitals: opts.vitals || null, web: useWeb, routines: opts.routines || null,
-    includeConversation: hostedCoach(), lang: getLang()   // what the app shows, which a profile that never picked a language does not store (#303)
+    handle: await handle(),
+    kind,
+    intake: opts.intake,
+    note: opts.note,
+    refine: opts.refine,
+    previous: opts.previous,
+    workoutId: opts.workoutId,
+    today: opts.today,
+    focus: opts.focus,
+    vitals: opts.vitals || null,
+    web: useWeb,
+    routines: opts.routines || null,
+    includeConversation: hostedCoach(),
+    lang: getLang() // what the app shows, which a profile that never picked a language does not store (#303)
   })
-  const attempt = hostedCoach() ? await hostedAttempt(payload) : await byokAttempt(d, adapter, kind, payload, useWeb)
+  const attempt = hostedCoach()
+    ? await hostedAttempt(payload)
+    : await byokAttempt(d, adapter, kind, payload, useWeb, opts, started)
   if (job !== started) return
   if (!attempt.ok) {
     // There is no admin card on a phone, so the reason has to reach the person holding it:
     // the provider's own words for a refusal, the validator's for an answer that did not fit.
-    const detail = attempt.detail || (Array.isArray(attempt.errors) && attempt.errors.length
-      ? attempt.errors.slice(0, 3).map(String).join(' · ').slice(0, 300)
-      : null)
+    const detail =
+      attempt.detail ||
+      (Array.isArray(attempt.errors) && attempt.errors.length
+        ? attempt.errors.slice(0, 3).map(String).join(' · ').slice(0, 300)
+        : null)
     lastError = { errorClass: attempt.errorClass, detail }
     last = { id: job.id, kind, outcome: 'failed', errorClass: attempt.errorClass, at: Date.now() }
     // A failure no retry fixes settles the round, as on the server (core/due.js); a passing one
@@ -246,8 +402,12 @@ async function run(S, kind, opts, d, adapter, started) {
   // A question whose answer is a plan or a change-set (core/ask-actions.js) waits as that kind.
   const as = attempt.kind || kind
   const pending = {
-    id: job.id, kind: as, createdAt: Date.now(), expiresAt: Date.now() + PENDING_DAYS * 86400000,
-    planHash: planHash(S), iteration: opts.iteration || 1,
+    id: job.id,
+    kind: as,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + PENDING_DAYS * 86400000,
+    planHash: planHash(S),
+    iteration: opts.iteration || 1,
     ...(kind === 'debrief' ? { workout: workoutMetaOf(S, opts.workoutId) } : {}),
     ...(as === 'ask' || as === 'adapt' ? { prev: waitingProposal((await loadCoachDevice()).pending) } : {}),
     ...(as !== kind ? { from: kind } : {}),
@@ -265,26 +425,54 @@ const markReviewed = () => saveCoachDevice({ reviewedAt: Date.now() })
 // server; the fallback covers a core that predates it.
 function workoutMetaOf(S, workoutId) {
   if (typeof payloadLib.workoutMeta === 'function') return payloadLib.workoutMeta(S, workoutId)
-  const all = (S.workouts || []).filter(w => w && w.d)
-  const w = all.find(x => x.id === workoutId) || all[all.length - 1]
+  const all = (S.workouts || []).filter((w) => w && w.d)
+  const w = all.find((x) => x.id === workoutId) || all[all.length - 1]
   return w ? { id: w.id, d: w.d, name: w.name || null } : null
 }
 
 // Test seam.
-export function _resetLocal() { job = null; lastError = null; last = null }
+export function _resetLocal() {
+  job = null
+  lastError = null
+  last = null
+  inBackground = false
+  wentBackground = false
+  foregroundWaiters.length = 0
+}
 
-async function byokAttempt(d, adapter, kind, payload, useWeb) {
+async function byokAttempt(d, adapter, kind, payload, useWeb, opts, started) {
   const key = await getApiKey()
   const model = d.model || HTTP_PROVIDERS[d.provider].defaultModel
   // What this endpoint and model needed last time (#804), so a gateway that only takes a
   // simpler request is asked that way first instead of paying for the same 400s every launch.
   const base = baseUrlFor(d.provider, cfgOf(d))
-  if (d.compat && d.compat.provider === d.provider && d.compat.base === base && d.compat.model === model) rememberCompatProfile(d.provider, cfgOf(d), model, d.compat.steps)
-  const attempt = await runPipeline({
-    adapter, cfg: cfgOf(d), kind, payload,
-    model, timeoutMs: timeoutFor(d.provider),
-    invokeOpts: { env: envOf(d, key), fetch: guardedFetch, maxTokens: coachLimits(d).maxOutputTokens, ...(useWeb ? { web: true } : {}) }
-  })
+  if (d.compat && d.compat.provider === d.provider && d.compat.base === base && d.compat.model === model)
+    rememberCompatProfile(d.provider, cfgOf(d), model, d.compat.steps)
+  const ask = () =>
+    runPipeline({
+      adapter,
+      cfg: cfgOf(d),
+      kind,
+      payload,
+      model,
+      timeoutMs: timeoutFor(d.provider),
+      invokeOpts: {
+        env: envOf(d, key),
+        fetch: guardedFetch,
+        maxTokens: coachLimits(d).maxOutputTokens,
+        ...(useWeb ? { web: true } : {})
+      }
+    })
+  let attempt = await ask()
+  // Cut off because the app was in the background (#1290): once more, when it is back.
+  if (!attempt.ok && DROPPED.has(attempt.errorClass) && (wentBackground || inBackground)) {
+    await backInForeground()
+    if (job !== started) return
+    wentBackground = false
+    if (job) job.resumed = true
+    if (notify && !opts.scheduled) notify({ kind: 'resumed' })
+    attempt = await ask()
+  }
   // The saved model was refused and another one answered (#758): keep that one, so the next
   // launch does not pay for the same 404 again. The setup screen shows the new name.
   const swapped = model && modelSubstitute(d.provider, cfgOf(d), model)
@@ -293,7 +481,11 @@ async function byokAttempt(d, adapter, kind, payload, useWeb) {
   // teaches anything: compatProfile is cleared when every fallback was refused.
   const used = swapped || model
   const steps = compatProfile(d.provider, cfgOf(d), used)
-  const had = d.compat && d.compat.provider === d.provider && d.compat.base === base && d.compat.model === used ? d.compat.steps : null
-  if (JSON.stringify(steps || null) !== JSON.stringify(had || null)) await saveCoachDevice({ compat: steps ? { provider: d.provider, base, model: used, steps } : null })
+  const had =
+    d.compat && d.compat.provider === d.provider && d.compat.base === base && d.compat.model === used
+      ? d.compat.steps
+      : null
+  if (JSON.stringify(steps || null) !== JSON.stringify(had || null))
+    await saveCoachDevice({ compat: steps ? { provider: d.provider, base, model: used, steps } : null })
   return attempt
 }

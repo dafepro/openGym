@@ -25,13 +25,25 @@ import { copyText } from '../lib/clipboard.js'
 import { useUI } from '../store/useUI.js'
 import { activeGym, gymLabel, switchGym } from '../lib/gym-inventory.js'
 import { startTour, TUTORIALS, TUTORIAL_COPY, tutorialDone } from '../lib/tour.js'
-import { ACCENTS, ACCENT_NAMES, todayISO, localTZ, weekStartOf, MONDAY, SUNDAY, fmtPlate } from '../lib/format.js'
+import {
+  ACCENTS,
+  ACCENT_NAMES,
+  todayISO,
+  localTZ,
+  weekStartOf,
+  MONDAY,
+  SUNDAY,
+  SATURDAY,
+  fmtPlate
+} from '../lib/format.js'
 import { inventoryFor, ownsPlates } from '../lib/plates.js'
 import { BAR_TYPES, ownBarDefault } from '../lib/bar.js'
 import { dumbbellsOf, ownsNoDumbbells } from '../lib/dumbbells.js'
 import { activeProfile as activeEquipment, benchKindOf, withBench, profileEquipment, ACC_V } from '../lib/equipment.js'
-import { effortOf } from '../lib/history.js'
+import { effortOf, warmupEffortOn } from '../lib/history.js'
 import NewExDefaultsSheet, { newExLine } from '../components/NewExDefaultsSheet.jsx'
+import WarmupRampSheet, { rampLine } from '../components/WarmupRampSheet.jsx'
+import { languageOptions } from '../components/LanguageChip.jsx'
 import { figureOf } from '../lib/exercises.js'
 import { unlock, chime, playOnSilentSupported, vibrateSupported, appleTouchDevice } from '../lib/sound.js'
 import { REST_SOUND_IDS, restSoundOf } from '../lib/rest-sounds.js'
@@ -69,7 +81,7 @@ import { aboutYouSheet } from '../components/StrengthLevel.jsx'
 import { api, webauthnOK, passkeyRegister, passkeyError, IS_ANDROID } from '../lib/api.js'
 import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscription } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
-import { t, tn, LANGS, INSTR_LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } from '../lib/i18n.js'
+import { t, tn, LANGS, EXERCISE_NAME_LANGS, baseLang, dateLocale } from '../lib/i18n.js'
 import { nameIn, said } from '../lib/a11y-name.js'
 import { effectiveLang } from '../lib/default-lang.js'
 import { DEMO, REPO } from '../lib/demo.js'
@@ -82,12 +94,17 @@ import { getMediaStatus, subscribeMediaStatus, pendingRefCount, localOnlyRefCoun
 import { limitsFrom, fmtMB, MB } from '../lib/media-limits.js'
 import { setRestAccent } from '../lib/rest-alert.js'
 import { CUSTOM, accentKey, adjustedIn, applyAccent, cleanHex, inkOn, isGrey } from '../lib/accent.js'
+import { layoutSheet } from '../components/PageLayout.jsx'
 import { PoweredBy } from '../components/BrandMark.jsx'
 import { APP_NAME, FORK_SOURCE, RELEASES_PAGE } from '../lib/brand.js'
 import { checkForUpdate, downloadAndInstall, fetchChecksum, forgetDownloadedUpdate } from '../lib/update.js'
 import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
+import { APP_ICON_VARIANTS } from '../lib/app-icon-variants.js'
+import { hasPrize } from '../lib/prizes.js'
+import { openWhatsNew } from '../components/WhatsNew.jsx'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
+import { bugReportUrl, environmentOf } from '../lib/bug-report.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
@@ -151,6 +168,7 @@ import { csvExportSheet } from '../components/CsvExportSheet.jsx'
 import GymReminderPage, { GymEditPage, GymFindPage } from './GymReminder.jsx'
 import { readGymConfig } from '../lib/gym-reminder.js'
 import { THEMES, shownThemes, inSeason, seasonChoice, activeSeason } from '../lib/seasonal.js'
+import { hasMotion, askMotion } from '../lib/shake.js'
 import { adventOf, adventVisible } from '../lib/advent.js'
 import { openSeasonal } from '../components/Seasonal.jsx'
 import { useNfcSupported, nfcStickerSheet } from '../components/Nfc.jsx'
@@ -490,7 +508,13 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             // not installed — a sideloaded binary is exactly the thing that should be verified.
             let expectedHash = null
             try {
-              expectedHash = await fetchChecksum(updateInfo.hashUrl, updateInfo.hashApiUrl)
+              expectedHash = await fetchChecksum(
+                updateInfo.hashUrl,
+                updateInfo.hashApiUrl,
+                updateInfo.sumsUrl,
+                updateInfo.sumsApiUrl,
+                updateInfo.apkName
+              )
             } catch (e) {
               /* reported below */
             }
@@ -701,6 +725,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     canVibrate,
     vibrate: S.vibrate !== false,
     recordHints: recordHintsOn(S),
+    effortScale: effortOf(S) !== 'none',
     profiles: (S.equipProfiles || []).length > 0,
     nameLang: EXERCISE_NAME_LANGS.includes(baseLang(lang)),
     pushOK: !MOBILE && pushSupported(),
@@ -740,8 +765,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         .filter(Boolean)
         .join(' · ') || t('Silent'),
     reminders: () => (S.reminder?.on ? S.reminder.time || DEF.reminder?.time || '' : t('Off')),
-    plan: () =>
-      (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S) === SUNDAY ? 0 : 1),
+    plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S)),
     units: () => (S.unit || 'kg') + ' · ' + (LANGS[lang] || lang),
     equipment: () =>
       S.equipFilterOn && activeProfile ? activeProfile.name : activeEquipment(S)?.name || t('Everything'),
@@ -1013,6 +1037,25 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               />
             </Row>
           )}
+          {/* Off: warm-up rows lose their effort cell, in every layout and Focus (#1374). */}
+          {effortOf(S) !== 'none' && (
+            <Row
+              icon="sunrise"
+              iconTint="var(--orange)"
+              title={t('Rate warm-ups too')}
+              subtitle={t('Off keeps RIR or RPE for the sets that count.')}
+            >
+              <Switch
+                aria-label={t('Rate warm-ups too')}
+                checked={warmupEffortOn(S)}
+                onChange={(v) =>
+                  update((s) => {
+                    s.warmupEffort = v
+                  })
+                }
+              />
+            </Row>
+          )}
           {/* The line under each exercise that the rows are held against (#173). Tapping the line in
             a workout switches it too; this is where the choice can be found without knowing that. */}
           <SelectRow
@@ -1113,6 +1156,17 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             accessory="chevron"
             onClick={() => useUI.getState().openSheet((close) => <NewExDefaultsSheet close={close} />)}
           />
+          {/* #1423: one warm-up ramp of your own instead of the built-in one (lib/warmup-ramp.js rampOf). */}
+          {on('plates') && (
+            <Row
+              icon="sunrise"
+              iconTint="var(--orange)"
+              title={t('Your warm-up ramp')}
+              value={rampLine(S)}
+              accessory="chevron"
+              onClick={() => useUI.getState().openSheet((close) => <WarmupRampSheet close={close} />)}
+            />
+          )}
           {/* One exercise at a time (cards with Prev/Next), the whole session stacked as a
             scrollable list, or that list stripped to just names and set rows (compact). Legacy or
             unknown values read as cards. The workout's ⋯ menu can override it for one session. */}
@@ -1173,7 +1227,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             />
           </Row>
           {/* #1017: what a timed exercise already does (#532), for every exercise: once the rest
-            after its last set runs out, the next exercise comes up without a tap. */}
+            after its last set runs out, the next exercise comes up without a tap. On unless
+            switched off (#1149): lifters expect the app to move on by itself. */}
           <Row
             icon="chevronRight"
             iconTint="var(--teal)"
@@ -1184,11 +1239,11 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           >
             <Switch
               aria-label={t('Next exercise when the rest ends')}
-              checked={S.autoNextExercise === true}
+              checked={S.autoNextExercise !== false}
               onChange={(v) =>
                 update((s) => {
-                  if (v) s.autoNextExercise = true
-                  else delete s.autoNextExercise
+                  if (v) delete s.autoNextExercise
+                  else s.autoNextExercise = false
                 })
               }
             />
@@ -1271,6 +1326,27 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 onChange={(v) =>
                   update((s) => {
                     s.dailyForm = v
+                  })
+                }
+              />
+            </Row>
+          )}
+          {/* #1535: a workout started on the Apple Watch or Wear OS watch asks a short check-in first.
+            On by default once the check-in is (lib/daily-form.js watchCheckinOn). */}
+          {on('health') && MOBILE && S.dailyForm === true && (
+            <Row
+              icon="watch"
+              iconTint="var(--indigo)"
+              title={t('Ask on the watch too')}
+              subtitle={t('Starting from your wrist? Three quick taps there first, once a day.')}
+            >
+              <Switch
+                aria-label={t('Ask on the watch too')}
+                checked={S.dailyFormWatch !== false}
+                onChange={(v) =>
+                  update((s) => {
+                    if (v) delete s.dailyFormWatch
+                    else s.dailyFormWatch = false
                   })
                 }
               />
@@ -1683,10 +1759,32 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 }
               />
             </Row>
+            {/* Android app (#1475): the end of a rest wakes a locked phone. On, as it always was;
+              off for a phone in a pocket that should stay dark through a long workout. */}
+            {MOBILE && android && (
+              <Row
+                icon="phoneScreen"
+                iconTint="var(--yellow)"
+                title={t('Light up the screen at rest end')}
+                subtitle={t('Off keeps a locked phone dark. The buzz and the sound still come.')}
+              >
+                <Switch
+                  aria-label={t('Light up the screen at rest end')}
+                  checked={S.restLightScreen !== false}
+                  onChange={(v) =>
+                    update((s) => {
+                      s.restLightScreen = v
+                    })
+                  }
+                />
+              </Row>
+            )}
           </Section>
-          {/* Spoken cues (lib/spoken-cues.js): the next set as a rest starts, "10 seconds", "Rest is
-            over" and the count of a hold, in the app's language. The phone's own voice in the
-            apps (music ducks and comes back), the browser's elsewhere. Off by default. */}
+          {/* Spoken cues (lib/spoken-cues.js): the next set as a rest starts, the first set when a
+            workout begins and each superset member the focus moves to without a rest (#1210),
+            "10 seconds", "Rest is over" and the count of a hold, in the app's language. The
+            phone's own voice in the apps (music ducks and comes back), the browser's elsewhere.
+            Off by default. */}
           {/* No group title: it only repeated the switch's own "Spoken cues" (1.4.5 features pass). */}
           <Section
             footer={
@@ -1802,14 +1900,15 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               ]}
             />
           )}
-          {/* Monday or Sunday: the Plan list, the Home strip, the calendar grid and every "this
+          {/* Monday, Sunday or Saturday (#1216): the Plan list, the Home strip, the calendar grid and every "this
             week" total follow it. Stored as a getDay() index (see lib/format.js). */}
           <Row icon="calendar" iconTint="var(--orange)" title={t('Week starts on')}>
             <Segmented
               className="seg-inline"
               options={[
                 { value: MONDAY, label: t('Monday') },
-                { value: SUNDAY, label: t('Sunday') }
+                { value: SUNDAY, label: t('Sunday') },
+                { value: SATURDAY, label: t('Saturday') }
               ]}
               value={weekStartOf(S)}
               onChange={(v) =>
@@ -1855,13 +1954,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 s.langAuto = false
               })
             }
-            options={Object.entries(LANGS).map(([k, name]) => ({
-              value: k,
-              label: name,
-              subtitle: INSTR_LANGS.includes(k)
-                ? null
-                : t("Exercise instructions aren't translated into this language yet, so they stay in English.")
-            }))}
+            options={languageOptions()}
           />
           {ctx.nameLang && (
             <>
@@ -1911,8 +2004,13 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               onChange={(v) => switchUnit(v)}
             />
           </Row>
-          <Row icon="scale" iconTint="var(--teal)" title={t('Repair imported units')} chevron
-            onClick={() => convertWeighInsSheet({ onBackup: doExport })} />
+          <Row
+            icon="scale"
+            iconTint="var(--teal)"
+            title={t('Repair imported units')}
+            chevron
+            onClick={() => convertWeighInsSheet({ onBackup: doExport })}
+          />
           {/* Display only: one decimal reads fine for plate-loadable numbers, two for anyone whose
             per-side figure lands on .25 or .75, or who loads microplates (issue #139). Nothing is
             stored or rounded differently; lib/format.js fmtNum just prints what is already there. */}
@@ -2221,7 +2319,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           {/* Motion and text size (lib/display-prefs.js): this device only, like the app icon. */}
           <DisplayRows />
           {/* The home-screen icon: the phone's own, not synced; in the phone app only. */}
-          {MOBILE && platformNow() && <AppIconRow />}
+          {MOBILE && platformNow() && <AppIconRow prizes={S.prizes} />}
           {/* How the muscle map is drawn. The exercise drawings follow it until they are set below. */}
           <Row icon="figureStrength" iconTint="var(--teal)" title={t('Body diagram')}>
             <Segmented
@@ -2304,6 +2402,23 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               onClick={voiceShortcutsSheet}
             />
           )}
+          {/* Which cards Home and Stats show, folded or in which order (components/PageLayout.jsx, #1119). */}
+          <Row
+            icon="layout"
+            iconTint="var(--blue)"
+            title={t('Customize')}
+            value={t('Home')}
+            accessory="chevron"
+            onClick={() => layoutSheet('home')}
+          />
+          <Row
+            icon="layout"
+            iconTint="var(--blue)"
+            title={t('Customize')}
+            value={t('Stats')}
+            accessory="chevron"
+            onClick={() => layoutSheet('stats')}
+          />
           {/* The Home summary is optional; hiding it leaves weight logging, history and Stats intact. */}
           {on('body') && (
             <Row
@@ -2358,11 +2473,13 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 onChange={(v) =>
                   update((s) => {
                     s.recap = v
+                    if (v) s.recapSeen = null
                   })
                 }
               />
             </Row>
           )}
+          <WrappedBodyRow S={S} update={update} />
           {/* This week's sets for the muscle with the most room, under the streak (components/WeeklySets.jsx). */}
           <Row
             icon="figureStrength"
@@ -2393,6 +2510,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                 onChange={(v) =>
                   update((s) => {
                     s.monthlyChallenges = v
+                    if (v) s.challengesHidden = null
                   })
                 }
               />
@@ -2483,6 +2601,20 @@ export default function Settings({ page = null, find = null, via = null, entryKe
                     aria-label={t(th.workoutTitle)}
                     checked={S.seasonal?.[th.id + 'Workout'] !== false}
                     onChange={(v) => set(th.id + 'Workout', v)}
+                  />
+                </Row>
+              )}
+              {/* The snow globe (lib/shake.js): only where there is a motion sensor to shake. iOS asks for
+              it from this tap; in the iPhone app that is granted without a prompt. */}
+              {th.shakeTitle && hasMotion() && (
+                <Row icon="snowflake" iconTint="var(--blue)" title={t(th.shakeTitle)} subtitle={t(th.shakeNote)}>
+                  <Switch
+                    aria-label={t(th.shakeTitle)}
+                    checked={S.seasonal?.[th.id + 'Shake'] !== false}
+                    onChange={(v) => {
+                      if (v) askMotion()
+                      set(th.id + 'Shake', v)
+                    }}
                   />
                 </Row>
               )}
@@ -2722,6 +2854,54 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               onClick={() => window.open(RELEASES_PAGE, '_blank', 'noopener')}
             />
           )}
+        </Section>
+        {/* The notes the app showed once after this update (components/WhatsNew.jsx), to read again. */}
+        <Section>
+          <Row
+            icon="sparkles"
+            iconTint="var(--orange)"
+            title={t('What’s new in this version')}
+            accessory="chevron"
+            onClick={() => openWhatsNew()}
+          />
+        </Section>
+        {/* Report a problem (#1482): GitHub's bug form with the version and the device filled in
+          (lib/bug-report.js). Only a link: the app sends nothing, and nothing from the profile. */}
+        <Section
+          footer={t(
+            'Opens the bug form on GitHub with your app version and device filled in. The app sends nothing itself.'
+          )}
+        >
+          <Row
+            icon="flag"
+            iconTint="var(--red)"
+            title={t('Report a problem')}
+            accessory="chevron"
+            onClick={() =>
+              window.open(
+                bugReportUrl({
+                  version:
+                    __APP_VERSION__ +
+                    (MOBILE
+                      ? ios
+                        ? ' (iPhone app)'
+                        : play
+                          ? ' (Google Play)'
+                          : fdroid
+                            ? ' (F-Droid)'
+                            : selfUpdate
+                              ? ' (APK)'
+                              : ' (Android app)'
+                      : ' (web app)'),
+                  environment: environmentOf(typeof navigator !== 'undefined' ? navigator.userAgent : '', {
+                    app: MOBILE
+                  })
+                }),
+                '_blank',
+                'noopener'
+              )
+            }
+          />
         </Section>
         {/* The F-Droid build has no Wear OS link (it would need Google Play services, which F-Droid
           leaves out): said here rather than having a watch that silently never connects. */}
@@ -3773,6 +3953,30 @@ function WrappedNotifyRow({ S, update }) {
   )
 }
 
+// The body-weight card of Your year (lib/wrapped.js bodyChange). "Leave body weight out of my year"
+// on that card switches it off; this is the way back (Discord 2026-11-21).
+function WrappedBodyRow({ S, update }) {
+  if (!isOn(S, 'motivation') || !isOn(S, 'body')) return null
+  return (
+    <Row
+      icon="scale"
+      iconTint="var(--acc)"
+      title={t('Body weight in my year')}
+      subtitle={t('Your first and last weigh-in of the year, on a card of its own.')}
+    >
+      <Switch
+        checked={S.wrappedBody !== false}
+        onChange={(v) =>
+          update((s) => {
+            s.wrappedBody = !!v
+          })
+        }
+        aria-label={t('Body weight in my year')}
+      />
+    </Row>
+  )
+}
+
 // The missed-workout nudge (lib/nudge.js): a switch and its tone, under the reminder they ride
 // on — the server sends it with the same push (or the phone schedules it beside the reminder).
 function NudgeRows({ S, setReminder }) {
@@ -3959,10 +4163,13 @@ function activeSeasonTitle(S) {
   return th ? t(th.title) : null
 }
 
-// The showing theme, when it has a home-screen icon of its own to suggest.
+// The showing theme, when it has a home-screen icon of its own to suggest. An icon that is a
+// present (Christmas 2026, lib/app-icon-variants.js `prize`) only to whoever was given it.
 function seasonWithIcon(S) {
   const th = THEMES.find((x) => x.id === activeSeason(S))
-  return th?.appIcon ? th : null
+  if (!th?.appIcon) return null
+  const prize = APP_ICON_VARIANTS.find((v) => v.id === th.appIcon)?.prize
+  return prize && !hasPrize(S, prize) ? null : th
 }
 
 function accentLabel(S) {

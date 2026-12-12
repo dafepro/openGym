@@ -421,6 +421,7 @@ export function parsePlan(raw, destinationUnit = 'kg') {
           const pyramidRest = pyramid.length ? normalizePyramidRest(e.pyramidRest, pyramid.length) : []
           const pyramidWeight = pyramid.length ? normalizePyramidWeight(e.pyramidWeight, pyramid.length) : []
           const warmChoice = cleanWarmupChoice(e)
+          const inc = Number(e.inc) // a string step passed "> 0" and then reached the weight sums as one
           const {
             warmupSets,
             warmup: _warmup,
@@ -443,6 +444,7 @@ export function parsePlan(raw, destinationUnit = 'kg') {
             incline: _incline,
             level: _level,
             tempo: _tempo,
+            inc: _inc,
             ...passthrough
           } = e
           if (!known.has(passthrough.id)) passthrough.id = canonicalExId(passthrough.id)
@@ -464,6 +466,7 @@ export function parsePlan(raw, destinationUnit = 'kg') {
               ...(sgCircuit ? { sgCircuit } : {}),
               ...(incline > 0 ? { incline } : {}),
               ...(level > 0 ? { level } : {}),
+              ...(Number.isFinite(inc) && inc > 0 ? { inc } : {}),
               ...(normalizeTempo(_tempo) ? { tempo: normalizeTempo(_tempo) } : {})
             },
             sourceUnit || destination,

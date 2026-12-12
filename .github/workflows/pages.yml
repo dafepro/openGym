@@ -28,6 +28,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    # Uplift ships through the Worker and invited Coach workflows.
+    if: github.repository != 'dafepro/openGym' || github.event_name == 'workflow_dispatch'
     runs-on: >-
       ${{ (github.repository == 'dafepro/openGym' && ((github.event_name != 'pull_request' && github.event_name !=
       'pull_request_target') || (github.event.pull_request.head.repo.full_name == github.repository &&
