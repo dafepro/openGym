@@ -235,7 +235,8 @@ jobs:
       - name: API tests
         working-directory: api
         run: >
-          node --test --experimental-test-coverage --test-coverage-exclude='test/**'
+          node --test ${{ runner.environment == 'self-hosted' && '--test-concurrency=6' || '' }}
+          --experimental-test-coverage --test-coverage-exclude='test/**'
           --test-coverage-exclude='node_modules/**' --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=../scripts/ci/node-test-reporter.mjs --test-reporter-destination=test-results.jsonl
           --test-reporter=lcov --test-reporter-destination=lcov.info --test-reporter=junit
