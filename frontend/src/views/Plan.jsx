@@ -49,7 +49,7 @@ import {
   REST
 } from '../lib/rotation.js'
 import { isOn } from '../lib/modules.js'
-import { groupRoutines, folderOpen, setFolderOpen, folderOf } from '../lib/routine-folders.js'
+import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
@@ -121,12 +121,10 @@ export function takeOutOfLoop(idOrAt, setSeq, seq, label) {
   const mark = loopMark(after)
   const marks = undoMarks(before, after)
   const name = id === REST ? t('Rest day') : (before.routines.find((r) => r.id === id)?.name ?? id)
-  useUI
-    .getState()
-    .toast(t('“{0}” is out of the loop.', name), {
-      action: t('Undo'),
-      onAction: () => undoTakeOut({ id, at, label, snap, mark, marks })
-    })
+  useUI.getState().toast(t('“{0}” is out of the loop.', name), {
+    action: t('Undo'),
+    onAction: () => undoTakeOut({ id, at, label, snap, mark, marks })
+  })
   return true
 }
 // What the loop looked like right after a removal: the saved loop, the pass and the mode switch.
@@ -261,7 +259,9 @@ export default function Plan() {
         </div>
         <div className="hdr-actions">
           {S.routines.length > 0 && (
-            <Button size="sm" variant="tinted" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
+            <Button size="sm" variant="tinted" onClick={starterPlanSheet}>
+              {t('Load starter plan')}
+            </Button>
           )}
           {showCoach && (
             <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>
@@ -618,7 +618,12 @@ function Schedule({ S, update, nav, mode }) {
                 const key = looped ? i + ':' + id : id
                 // The loop's swipe is remove-only (v1.3.11): a routine is in the loop once, so there is
                 // nothing to copy. The row the reorder measures is the swipe's outer element.
-                const reorderProps = { 'data-reorder-row': '', style: loopReorder.rowStyle(i) }
+                const reorderProps = {
+                  'data-reorder-row': '',
+                  'data-reorder-key': looped ? undefined : id,
+                  style: loopReorder.rowStyle(i),
+                  ...(external ? {} : loopReorder.press(i))
+                }
                 const name = rest ? t('Rest day') : (r?.name ?? id)
                 // A loop may hold a routine or a rest day more than once: its place tells them apart (P4).
                 const sayName = seq.filter((x) => x === id).length > 1 ? `${i + 1}. ${name}` : name
@@ -672,17 +677,19 @@ function Schedule({ S, update, nav, mode }) {
                   </div>
                 )
                 return swipe ? (
-                  <SwipeRow
-                    key={key}
-                    {...reorderProps}
-                    className="swrow-item"
-                    deleteLabel={t('Remove')}
-                    deleteName={t('Remove {0}', said(sayName))}
-                    deleteIcon="minus"
-                    onDelete={() => takeOut(i)}
-                  >
-                    {row}
-                  </SwipeRow>
+                  // The row the reorder measures and holds wraps the swipe, which keeps its own pointer handlers.
+                  <div key={key} {...reorderProps}>
+                    <SwipeRow
+                      canSwipe={() => !loopReorder.lifted()}
+                      className="swrow-item"
+                      deleteLabel={t('Remove')}
+                      deleteName={t('Remove {0}', said(sayName))}
+                      deleteIcon="minus"
+                      onDelete={() => takeOut(i)}
+                    >
+                      {row}
+                    </SwipeRow>
+                  </div>
                 ) : (
                   row
                 )
@@ -775,6 +782,87 @@ function Schedule({ S, update, nav, mode }) {
 
 /* ================================ Routines ================================ */
 
+/**
+ * One list of Plan's routines (all of them, the Favourites, or one folder) that a hold reorders
+ * (lib/use-list-reorder.js), the way every list in the app moves. A move puts the routine where
+ * the one it was dropped on sits in S.routines, so the routines of other folders keep their place.
+ */
+function HeldRoutines({ list, className, data, update, children }) {
+  const ids = list.map((r) => r.id)
+  const r = useListReorder(list.length, (from, to) =>
+    update((s) => {
+      const a = s.routines.findIndex((x) => x.id === ids[from]),
+        b = s.routines.findIndex((x) => x.id === ids[to])
+      if (a < 0 || b < 0 || a === b) return
+      const [m] = s.routines.splice(a, 1)
+      s.routines.splice(b, 0, m)
+    })
+  )
+  return (
+    <div className={className} ref={r.listRef} {...data}>
+      {list.map((x, i) => (
+        <div key={x.id} data-reorder-row data-reorder-key={x.id} style={r.rowStyle(i)} {...r.press(i)}>
+          {children(x, () => !r.lifted())}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One folder's routines in Edit: the minus deletes, the handle moves it inside its folder. */
+function EditRoutines({ list, update, sub, remove, folder }) {
+  const ids = list.map((r) => r.id)
+  const r = useListReorder(list.length, (from, to) =>
+    update((s) => {
+      const a = s.routines.findIndex((x) => x.id === ids[from]),
+        b = s.routines.findIndex((x) => x.id === ids[to])
+      if (a < 0 || b < 0 || a === b) return
+      const [m] = s.routines.splice(a, 1)
+      s.routines.splice(b, 0, m)
+    })
+  )
+  return (
+    <div className="list routine-list plan-routines is-editing" ref={r.listRef} data-folder={folder || undefined}>
+      {list.map((x, i) => (
+        <div
+          key={x.id}
+          data-reorder-row
+          data-reorder-key={x.id}
+          className="item plan-routine"
+          style={r.rowStyle(i)}
+          {...r.press(i)}
+        >
+          <button
+            className="plan-minus"
+            aria-label={t('Delete {0}', x.name)}
+            title={t('Delete routine')}
+            onClick={() => remove(x)}
+          >
+            <Icon name="minus" />
+          </button>
+          <span className="lrow-i">
+            <Icon name={glyphOf(x.emoji)} />
+          </span>
+          <div className="grow">
+            <div className="tt">{x.name}</div>
+            <div className="ss">{sub(x)}</div>
+          </div>
+          {list.length > 1 && (
+            <button
+              className="plan-handle"
+              aria-label={t('Move {0}', x.name)}
+              title={t('Drag to reorder')}
+              {...r.handle(i)}
+            >
+              <Icon name="chevronsUpDown" />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Routines({ S, update, nav }) {
   const [edit, setEdit] = useState(false)
   const [flash, setFlash] = useState(null)
@@ -788,14 +876,7 @@ function Routines({ S, update, nav }) {
   const routines = S.routines
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
-  // it everywhere (#142). Reordering lives behind Edit, like on an iPhone.
-  const reorder = useListReorder(routines.length, (from, to) =>
-    update((s) => {
-      if (to < 0 || to >= s.routines.length) return
-      const [m] = s.routines.splice(from, 1)
-      s.routines.splice(to, 0, m)
-    })
-  )
+  // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
 
   const addRoutine = () => newRoutine(update, nav)
   // The same delete as RoutineEdit's "Delete routine" button (lib/routines.js), with an Undo in
@@ -829,8 +910,7 @@ function Routines({ S, update, nav }) {
     [
       exCount(r.ex.length),
       daysOf(r.id).join(', '),
-      r._by?.kind === 'trainer' && r._by.name ? t('from {0}', r._by.name) : null,
-      edit ? folderOf(r) : null
+      r._by?.kind === 'trainer' && r._by.name ? t('from {0}', r._by.name) : null
     ]
       .filter(Boolean)
       .join(' · ')
@@ -851,129 +931,123 @@ function Routines({ S, update, nav }) {
       </div>
       {routines.length ? (
         <>
-          {edit ? (
-            <div className="list routine-list plan-routines is-editing" ref={reorder.listRef}>
-              {routines.map((r, i) => (
-                <div key={r.id} data-reorder-row className="item plan-routine" style={reorder.rowStyle(i)}>
-                  <button
-                    className="plan-minus"
-                    aria-label={t('Delete {0}', r.name)}
-                    title={t('Delete routine')}
-                    onClick={() => remove(r)}
-                  >
-                    <Icon name="minus" />
-                  </button>
-                  <span className="lrow-i">
-                    <Icon name={glyphOf(r.emoji)} />
-                  </span>
-                  <div className="grow">
-                    <div className="tt">{r.name}</div>
-                    <div className="ss">{sub(r)}</div>
-                  </div>
-                  {routines.length > 1 && (
-                    <button
-                      className="plan-handle"
-                      aria-label={t('Move {0}', r.name)}
-                      title={t('Drag to reorder')}
-                      {...reorder.handle(i)}
-                    >
-                      <Icon name="chevronsUpDown" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            // Starred routines first, under Favourites (#327, lib/routine-favs.js): out of their
-            // folder while starred, so each routine shows once. Edit still orders S.routines itself.
-            [
-              ...(routines.some(isFavRoutine)
-                ? [{ folder: '', fav: true, routines: routines.filter(isFavRoutine) }]
-                : []),
-              ...groupRoutines(routines.filter((r) => !isFavRoutine(r)))
-            ].map((g) => {
-              if (!g.routines.length) return null
-              const open = !g.folder || (openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder))
-              const list = open && (
-                <div
-                  key={'l' + (g.fav ? '*' : g.folder)}
-                  className="list routine-list plan-routines"
-                  data-folder={g.folder || undefined}
-                  data-favs={g.fav || undefined}
-                >
-                  {g.routines.map((r) => {
-                    const row = (
-                      <div key={r.id} className="item plan-routine" {...tappable(() => nav('/plan/r/' + r.id))}>
-                        <span className="lrow-i">
-                          <Icon name={glyphOf(r.emoji)} />
-                        </span>
-                        <div className="grow">
-                          <div className="tt">
-                            {isFavRoutine(r) && <Icon name="starFill" className="fav-star" />}
-                            {r.name}
-                          </div>
-                          <div className="ss">{sub(r)}</div>
-                        </div>
-                        <MiniBodyMap routines={[r]} body={S.body} />
-                        <Icon name="chevronRight" className="chev" />
-                      </div>
-                    )
-                    // Swipe (v1.3.11, Settings → Swipe actions): toward the start deletes with an Undo,
-                    // toward the end duplicates. Edit's minus and the routine's own page stay the way in
-                    // for a keyboard and a screen reader.
-                    return swipe ? (
-                      <SwipeRow
-                        key={r.id}
-                        className="swrow-item"
-                        copyLabel={t('Duplicate')}
-                        deleteName={t('Delete {0}', said(r.name))}
-                        copyName={nameIn(r.name, t('Duplicate'))}
-                        onDelete={() => remove(r)}
-                        onCopy={() => duplicate(r)}
-                        flash={flash?.id === r.id ? flash.n : 0}
-                      >
-                        {row}
-                      </SwipeRow>
-                    ) : (
-                      row
-                    )
-                  })}
-                </div>
-              )
-              if (g.fav)
+          {edit
+            ? // Edit keeps the folders (#1534): each one under its header, open and not folding while
+              // you edit, a drag moving a routine within its folder as the hold does outside Edit.
+              groupRoutines(routines).map((g) => {
+                if (!g.routines.length) return null
+                const list = (
+                  <EditRoutines
+                    key={'e' + g.folder}
+                    list={g.routines}
+                    update={update}
+                    sub={sub}
+                    remove={remove}
+                    folder={g.folder}
+                  />
+                )
+                if (!g.folder) return list
                 return (
-                  <div key="favs" className="plan-folder-sect plan-favs">
-                    <h4 className="sec plan-favs-h">
-                      <Icon name="starFill" className="fav-star" />
-                      {t('Favourites')}
-                    </h4>
+                  <div key={'ef' + g.folder} className="plan-folder-sect">
+                    <div className="plan-folder is-static" role="heading" aria-level={4}>
+                      <Icon name="folder" />
+                      <span className="grow">{g.folder}</span>
+                      <span className="n">{g.routines.length}</span>
+                    </div>
                     {list}
                   </div>
                 )
-              if (!g.folder) return list
-              // A folder's header folds its routines away; where it was left is remembered here.
-              return (
-                <div key={'f' + g.folder} className="plan-folder-sect">
-                  <button
-                    type="button"
-                    className="plan-folder"
-                    aria-expanded={open}
-                    onClick={() => toggleFolder(g.folder, !open)}
+              })
+            : // Starred routines first, under Favourites (#327, lib/routine-favs.js): out of their
+              // folder while starred, so each routine shows once. Edit still orders S.routines itself.
+              [
+                ...(routines.some(isFavRoutine)
+                  ? [{ folder: '', fav: true, routines: routines.filter(isFavRoutine) }]
+                  : []),
+                ...groupRoutines(routines.filter((r) => !isFavRoutine(r)))
+              ].map((g) => {
+                if (!g.routines.length) return null
+                const open = !g.folder || (openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder))
+                const list = open && (
+                  <HeldRoutines
+                    key={'l' + (g.fav ? '*' : g.folder)}
+                    list={g.routines}
+                    update={update}
+                    className="list routine-list plan-routines"
+                    data={{ 'data-folder': g.folder || undefined, 'data-favs': g.fav || undefined }}
                   >
-                    <Icon name="folder" />
-                    <span className="grow">{g.folder}</span>
-                    <span className="n">{g.routines.length}</span>
-                    <Icon name="chevronRight" className="chev" />
-                  </button>
-                  {list}
-                </div>
-              )
-            })
-          )}
+                    {(r, canSwipe) => {
+                      const row = (
+                        <div className="item plan-routine" {...tappable(() => nav('/plan/r/' + r.id))}>
+                          <span className="lrow-i">
+                            <Icon name={glyphOf(r.emoji)} />
+                          </span>
+                          <div className="grow">
+                            <div className="tt">
+                              {isFavRoutine(r) && <Icon name="starFill" className="fav-star" />}
+                              {r.name}
+                            </div>
+                            <div className="ss">{sub(r)}</div>
+                          </div>
+                          <MiniBodyMap routines={[r]} body={S.body} />
+                          <Icon name="chevronRight" className="chev" />
+                        </div>
+                      )
+                      // Swipe (v1.3.11, Settings → Swipe actions): toward the start deletes with an Undo,
+                      // toward the end duplicates. Edit's minus and the routine's own page stay the way in
+                      // for a keyboard and a screen reader.
+                      return swipe ? (
+                        <SwipeRow
+                          className="swrow-item"
+                          copyLabel={t('Duplicate')}
+                          deleteName={t('Delete {0}', said(r.name))}
+                          copyName={nameIn(r.name, t('Duplicate'))}
+                          onDelete={() => remove(r)}
+                          onCopy={() => duplicate(r)}
+                          canSwipe={canSwipe}
+                          flash={flash?.id === r.id ? flash.n : 0}
+                        >
+                          {row}
+                        </SwipeRow>
+                      ) : (
+                        row
+                      )
+                    }}
+                  </HeldRoutines>
+                )
+                if (g.fav)
+                  return (
+                    <div key="favs" className="plan-folder-sect plan-favs">
+                      <h4 className="sec plan-favs-h">
+                        <Icon name="starFill" className="fav-star" />
+                        {t('Favourites')}
+                      </h4>
+                      {list}
+                    </div>
+                  )
+                if (!g.folder) return list
+                // A folder's header folds its routines away; where it was left is remembered here.
+                return (
+                  <div key={'f' + g.folder} className="plan-folder-sect">
+                    <button
+                      type="button"
+                      className="plan-folder"
+                      aria-expanded={open}
+                      onClick={() => toggleFolder(g.folder, !open)}
+                    >
+                      <Icon name="folder" />
+                      <span className="grow">{g.folder}</span>
+                      <span className="n">{g.routines.length}</span>
+                      <Icon name="chevronRight" className="chev" />
+                    </button>
+                    {list}
+                  </div>
+                )
+              })}
           <p className="sect-f">
             {edit
               ? t('Drag to reorder. Tap the minus to delete.')
-              : t('Tap a routine to edit it. Reorder and delete are behind Edit.')}
+              : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}
           </p>
         </>
       ) : (

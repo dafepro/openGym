@@ -8,7 +8,7 @@ const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8')
 
 describe('the tab bar', () => {
   it('stays away from the first-launch onboarding', () => {
-    const cond = app.match(/const noTabs = ([^\n]+)/)?.[1] || ''
+    const cond = app.match(/const noTabs =\s*([\s\S]+?)\n  \S/)?.[1] || ''
     expect(cond).toContain('needsMobileOnboarding')
     expect(app).toMatch(/\{!noTabs && <TabBar /)
   })

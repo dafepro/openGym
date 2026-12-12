@@ -8,6 +8,7 @@ import { guestAllowed, localOnly } from '../lib/guest.js'
 import { useState, useRef, useEffect } from 'react'
 import Icon from '../components/Icon.jsx'
 import BrandMark from '../components/BrandMark.jsx'
+import LanguageChip from '../components/LanguageChip.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
 import { askAddDeviceData } from '../sheets.jsx'
 import { passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
@@ -190,7 +191,12 @@ export default function Login() {
         useUI.getState().toast(passkeyError(e, t('Sign-in failed')))
     }
   }
-  const head = <BrandMark />
+  const head = (
+    <>
+      <LanguageChip />
+      <BrandMark />
+    </>
+  )
   const wrap = {
     display: 'flex',
     flexDirection: 'column',

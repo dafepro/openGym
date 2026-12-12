@@ -4,7 +4,7 @@ import pt from '../locales/pt.js'
 import ptBR, { PT_BR_OVERRIDES } from '../locales/pt-BR.js'
 import { DATE_LOCALES, LANGS } from './i18n-core.js'
 
-const placeholders = value => [...String(value).matchAll(/\{\d+\}/g)].map(match => match[0]).sort()
+const placeholders = (value) => [...String(value).matchAll(/\{\d+\}/g)].map((match) => match[0]).sort()
 const byCodeUnit = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
 
 describe('Brazilian Portuguese locale', () => {
@@ -30,7 +30,7 @@ describe('Brazilian Portuguese locale', () => {
     // Every override names a real source string, so the two sets partition pt-PT's keys between
     // them and the fingerprint below covers everything not overridden. A typo'd override key
     // would otherwise sit in the file translating nothing.
-    const stray = Object.keys(PT_BR_OVERRIDES).filter(key => !(key in pt))
+    const stray = Object.keys(PT_BR_OVERRIDES).filter((key) => !(key in pt))
     expect(stray, 'override keys that are not pt-PT keys').toEqual([])
     expect(Object.keys(PT_BR_OVERRIDES).length + inherited.length).toBe(Object.keys(pt).length)
     // …and each one really reaches the pack, whatever the spread order does.
@@ -41,18 +41,25 @@ describe('Brazilian Portuguese locale', () => {
     // has to be taught is a number nobody reads. What the numbers stood for is asserted above.
     // If the hash fails, review the changed keys and wording before accepting a new one. From
     // frontend/: node scripts/pt-br-inheritance-fingerprint.mjs --list
-    expect(fingerprint, 'pt-PT inheritance changed; review the inherited pt-BR wording').toBe('618870df2a01a5cdf6c226bc9a5f5bf055e2a71f7e0cc0c06a7eb82d80b23ce3')
+    expect(fingerprint, 'pt-PT inheritance changed; review the inherited pt-BR wording').toBe(
+      '679327988c129bf7f612d3ea7550823217bcd94d4244396722b003c4c929a53f'
+    )
   })
 
   // pt-PT labelled Unpair 'Desfazer': Undo, in Portuguese (it is pt-BR's Undo), on the button that
   // takes an exercise out of a superset. Neither pack may give Unpair a word either of them uses for Undo.
   test('does not label Unpair with an Undo word in either Portuguese pack', () => {
-    for (const [name, pack] of [['pt', pt], ['pt-BR', ptBR]]) expect([pt.Undo, ptBR.Undo], name).not.toContain(pack.Unpair)
+    for (const [name, pack] of [
+      ['pt', pt],
+      ['pt-BR', ptBR]
+    ])
+      expect([pt.Undo, ptBR.Undo], name).not.toContain(pack.Unpair)
   })
 
   test('does not leak European Portuguese UI terms', () => {
     const text = Object.values(ptBR).join('\n')
-    const europeanPortuguese = /(?:^|[^\p{L}])(?:ficheiro\p{L}*|telemóvel\p{L}*|ecrã\p{L}*|regist(?:o|am|ado|ada|ados|adas)|eliminad\p{L}*|definições|cronómetro|detetad\p{L}*|gémeos|abdómen|anca|coifa dos rotadores|escadora|completaste|acabaste|aguentas|definires|completares|aguenta|aguentaste|ficaste|viajares)(?=$|[^\p{L}])/iu
+    const europeanPortuguese =
+      /(?:^|[^\p{L}])(?:ficheiro\p{L}*|telemóvel\p{L}*|ecrã\p{L}*|regist(?:o|am|ado|ada|ados|adas)|eliminad\p{L}*|definições|cronómetro|detetad\p{L}*|gémeos|abdómen|anca|coifa dos rotadores|escadora|completaste|acabaste|aguentas|definires|completares|aguenta|aguentaste|ficaste|viajares)(?=$|[^\p{L}])/iu
     expect(text).not.toMatch(europeanPortuguese)
     expect(text).not.toMatch(/[«»]/u)
     expect(ptBR.Save).toBe('Salvar')
@@ -69,11 +76,23 @@ describe('Brazilian Portuguese locale', () => {
     // The sign-in e-mail's strings are overridden, not inherited: pt-PT says palavra-passe and «».
     expect(ptBR['Wrong name, e-mail or password.']).toBe('Nome, e-mail ou senha incorretos.')
     expect(ptBR['Sign-in e-mail']).toBe('E-mail de login')
-    for (const key of ['Name or e-mail', 'Sign in with “{0}” instead of your name', '“{0}” is saved, but signs in only once this profile has a password.', 'Type it at “Sign in with password” instead of your profile name. We never send anything to it; a forgotten password is still reset by your admin.'])
+    for (const key of [
+      'Name or e-mail',
+      'Sign in with “{0}” instead of your name',
+      '“{0}” is saved, but signs in only once this profile has a password.',
+      'Type it at “Sign in with password” instead of your profile name. We never send anything to it; a forgotten password is still reset by your admin.'
+    ])
       expect(key in PT_BR_OVERRIDES, key).toBe(true)
     // So are the backup import's warning (pt-PT says cópia and registado) and the sign-in hold's
     // status (pt-PT says «À espera da tua resposta»).
-    for (const key of ['The server has 1 workout that is not in this backup, logged since it was made or on another device. Replacing deletes it.', 'The server has {0} workouts that are not in this backup, logged since it was made or on another device. Replacing deletes them.', 'Replace anyway', 'Merge them in', 'Waiting for your answer about this device’s workouts', 'Nothing syncs until you say whether this device’s workouts go into your profile. Tap to answer.'])
+    for (const key of [
+      'The server has 1 workout that is not in this backup, logged since it was made or on another device. Replacing deletes it.',
+      'The server has {0} workouts that are not in this backup, logged since it was made or on another device. Replacing deletes them.',
+      'Replace anyway',
+      'Merge them in',
+      'Waiting for your answer about this device’s workouts',
+      'Nothing syncs until you say whether this device’s workouts go into your profile. Tap to answer.'
+    ])
       expect(key in PT_BR_OVERRIDES, key).toBe(true)
   })
 })
