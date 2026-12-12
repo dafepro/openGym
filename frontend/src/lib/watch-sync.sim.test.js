@@ -20,6 +20,14 @@ const routines = {
 }
 
 let W
+// No link can deliver and no rest can expire. Run real callbacks on the fake clock
+// without polling an unreachable watch every 100 ms for hours.
+async function idleOffline(ms) {
+  expect(W.near).toBe(false)
+  expect(W.phone.timer).toBeFalsy()
+  await vi.advanceTimersByTimeAsync(ms)
+}
+
 beforeEach(async () => {
   vi.useFakeTimers({ now: T0 })
   localStorage.clear()
@@ -191,7 +199,7 @@ describe('a workout led from the watch', () => {
     for (let i = 0; i < 2; i++) { await W.run(120_000); W.watch.tick(1, null, {}) }
     await W.run(60_000)
     const fin = W.watch.finish()
-    await W.run(5 * 3600e3)
+    await idleOffline(5 * 3600e3)
     await W.settle()
     atRest()
     const w = saved(wid)
@@ -206,7 +214,7 @@ describe('a workout led from the watch', () => {
     W.watch.tick(0, null, {})
     await W.run(60_000)
     W.watch.finish()
-    await W.run(3600e3)
+    await idleOffline(3600e3)
     const b = W.watch.start('r2')
     W.watch.tick(0, null, { w: 85, r: 5 })
     await W.run(60_000)
@@ -308,7 +316,7 @@ describe('a bad link', () => {
     W.watch.tick(0, null, {})
     W.watch.tick(0, null, { r: 7 })
     W.watch.kill()
-    await W.run(3600e3)
+    await idleOffline(3600e3)
     W.setNear(true)
     await W.run(2000)
     // the system's own queue delivered them without the watch app
